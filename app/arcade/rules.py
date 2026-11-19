@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: MIT
 """Deterministic, integer-only arcade rules, mirrored by static/arcade/core.js."""
-from .hammer import create_hammer, step_hammer
+from .hammer import create_hammer, step_hammer, RULES_VERSION as HAMMER_RULES_VERSION
 
 FPS = 30
 MAX_FRAMES = FPS * 60 * 5
 RULES_VERSION = 1
 GAME_INPUTS = {
-    "hammer-time": set(range(16)),
+    "hammer-time": set(range(32)),
     "flappy-devil": {0, 1},
     "spunk-invaders": set(range(8)),
     "hell-serpent": {0, 1, 2, 4, 8},
 }
 DIRECTIONS = ((0, -1), (1, 0), (0, 1), (-1, 0))
+
+
+def game_rules_version(game):
+    return HAMMER_RULES_VERSION if game == "hammer-time" else RULES_VERSION
 
 
 class ReplayError(ValueError):

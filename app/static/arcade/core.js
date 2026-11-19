@@ -97,7 +97,7 @@
     s.frame++;
     if(s.frame>=MAX_FRAMES&&!s.ended){s.ended=true;s.reason='time';}
   }
-  const api={FPS,MAX_FRAMES,RULES_VERSION,create,step};
+  const api={FPS,MAX_FRAMES,RULES_VERSION,rulesVersion:game=>game==='hammer-time'?hammer.RULES_VERSION:RULES_VERSION,create,step};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   root.BFHArcade=api;
 })(typeof window!=='undefined'?window:globalThis);

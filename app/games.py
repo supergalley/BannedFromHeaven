@@ -10,17 +10,17 @@ from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 
 from . import db
-from .arcade.rules import FPS, MAX_FRAMES, RULES_VERSION, ReplayError, replay_score, validate_trace
+from .arcade.rules import FPS, MAX_FRAMES, ReplayError, replay_score, validate_trace, game_rules_version
 from .models import ArcadeRun, ArcadeBestScore, User
 
 
-ASSET_VERSION = 7
+ASSET_VERSION = 8
 
 games_bp = Blueprint("games", __name__, url_prefix="/games")
 GAMES = {
-    "hammer-time": dict(name="Hammer-Time", genre="Walk. Jump. Wallop.",
-                        description="Take your oversized mallet for a stroll. Jump onto ledges and time your swings in a 90-second street arcade.",
-                        controls="Move with ← → or A/D. Jump with ↑ or W. Swing with Space. Touch buttons work too. 10 points per hit; three lives.", accent="#ffc164"),
+    "hammer-time": dict(name="Hammer-Time", genre="Hazards. Combos. Comebacks.",
+                        description="Dodge short-range hazard sprays, bat them back, and chain combos through a 90-second street brawl. Collect shields, health and rapid-mallet boosts. Compete on the fresh Hazard Edition leaderboard.",
+                        controls="Move: ← → or A/D. Double-jump: tap ↑, W or Jump twice. Swing/deflect: Space. Dash: Shift. Touch buttons available. Three lives; chain hits for up to ×4 points.", accent="#ffc164"),
     "flappy-devil": dict(name="Fappy Turd", genre="Fap. Dodge. Repeat.",
                         description="A little devil, a lot of bad decisions. Squeeze through the gates of hell.",
                         controls="Tap the game, the Fap button, or Space to fap. One point per gate.", accent="#ff706e"),
@@ -52,7 +52,7 @@ def _json_error(message, status=400):
 
 
 def _board(slug):
-    query = ArcadeBestScore.query.filter_by(game_slug=slug, rules_version=RULES_VERSION)
+    query = ArcadeBestScore.query.filter_by(game_slug=slug, rules_version=game_rules_version(slug))
     leaders = query.join(User).order_by(
         ArcadeBestScore.score.desc(), ArcadeBestScore.achieved_at.asc(), ArcadeBestScore.id.asc()
     ).limit(10).all()
@@ -81,11 +81,11 @@ def index():
     if not session.get("arcade_csrf"):
         session["arcade_csrf"] = secrets.token_urlsafe(32)
     bests = {row.game_slug: row.score for row in ArcadeBestScore.query.filter_by(
-        user_id=current_user.id, rules_version=RULES_VERSION).all()}
+        user_id=current_user.id).all() if row.rules_version == game_rules_version(row.game_slug)}
     response = make_response(render_template(
         "games.html", games=GAMES, selected=selected,
         personal_bests=bests, board=_board(selected), csrf=session["arcade_csrf"],
-        fps=FPS, max_frames=MAX_FRAMES, rules_version=RULES_VERSION, asset_version=ASSET_VERSION))
+        fps=FPS, max_frames=MAX_FRAMES, rules_version=game_rules_version(selected), asset_version=ASSET_VERSION))
     response.headers["Cache-Control"] = "private, no-store"
     return response
 
@@ -111,10 +111,10 @@ def start(slug):
     ArcadeRun.query.filter_by(user_id=current_user.id, game_slug=slug, consumed_at=None).update(
         {ArcadeRun.consumed_at: now}, synchronize_session=False)
     run = ArcadeRun(id=secrets.token_urlsafe(24), user_id=current_user.id, game_slug=slug,
-                    seed=secrets.randbits(32), started_at=now, rules_version=RULES_VERSION)
+                    seed=secrets.randbits(32), started_at=now, rules_version=game_rules_version(slug))
     db.session.add(run)
     db.session.commit()
-    response = jsonify(run_id=run.id, seed=run.seed, fps=FPS, max_frames=MAX_FRAMES, rules_version=RULES_VERSION)
+    response = jsonify(run_id=run.id, seed=run.seed, fps=FPS, max_frames=MAX_FRAMES, rules_version=game_rules_version(slug))
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -129,7 +129,7 @@ def submit_score(slug):
     if not isinstance(data, dict) or not isinstance(data.get("run_id"), str):
         return _json_error("Missing round details.")
     run = ArcadeRun.query.filter_by(id=data["run_id"], user_id=current_user.id, game_slug=slug).first_or_404()
-    if run.rules_version != RULES_VERSION:
+    if run.rules_version != game_rules_version(slug):
         return _json_error("This round uses an older version of the game. Start a fresh round.", 409)
     frames, events = data.get("frames"), data.get("events")
     try:
@@ -165,11 +165,11 @@ def submit_score(slug):
         db.session.rollback()
         return _json_error("This round was already saved or replaced by a newer round.", 409)
     best = ArcadeBestScore.query.filter_by(user_id=current_user.id, game_slug=slug,
-                                          rules_version=RULES_VERSION).first()
+                                          rules_version=game_rules_version(slug)).first()
     new_best = verified > 0 and (best is None or verified > best.score)
     if new_best:
         if best is None:
-            best = ArcadeBestScore(user_id=current_user.id, game_slug=slug, rules_version=RULES_VERSION)
+            best = ArcadeBestScore(user_id=current_user.id, game_slug=slug, rules_version=game_rules_version(slug))
             db.session.add(best)
         best.score, best.achieved_at, best.run_id = verified, now, run.id
     run.was_personal_best = new_best

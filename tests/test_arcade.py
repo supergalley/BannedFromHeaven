@@ -207,3 +207,20 @@ class ArcadeAPITest(unittest.TestCase):
             response = self.post('/games/flappy-devil/score', dict(data, **change))
             self.assertEqual(response.status_code, 400)
         self.assertEqual(ArcadeBestScore.query.count(), 0)
+
+
+    def test_hammer_rules_upgrade_preserves_old_scores_and_other_games(self):
+        db.session.add(ArcadeBestScore(user_id=1,game_slug='hammer-time',rules_version=1,score=999,run_id='classic'))
+        db.session.add(ArcadeBestScore(user_id=1,game_slug='hell-serpent',rules_version=1,score=55,run_id='snake'))
+        db.session.commit()
+        self.assertEqual(self.client.get('/games/hammer-time/leaderboard').json['personal_best'],0)
+        self.assertEqual(self.client.get('/games/hell-serpent/leaderboard').json['personal_best'],55)
+        replay=next(r for r in REPLAYS if r['game']=='hammer-time')
+        data=self.prepare(replay)
+        run=db.session.get(ArcadeRun,data['run_id'])
+        self.assertEqual(run.rules_version,2)
+        self.assertEqual(self.post('/games/hammer-time/score',data).status_code,200)
+        self.assertEqual(ArcadeBestScore.query.filter_by(user_id=1,game_slug='hammer-time',rules_version=1).one().score,999)
+        self.assertEqual(self.client.get('/games/hammer-time/leaderboard').json['personal_best'],replay['score'])
+        db.session.refresh(run);run.rules_version=1;db.session.commit()
+        self.assertEqual(self.post('/games/hammer-time/score',data).status_code,409)

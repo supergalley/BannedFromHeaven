@@ -2,7 +2,7 @@
 
 Four original, self-hosted arcade games with original canvas artwork:
 
-- **Hammer-Time:** a 90-second scrolling platform game. Move left/right, jump onto ledges, and swing the mallet for ten points per hit. Three lives; seeded random opponent appearances.
+- **Hammer-Time — Hazard Edition:** 90-second scrolling platform rounds with double-jumps, dash invulnerability, three different telegraphed short-range hazard sprays, mallet deflections, armoured opponents, multi-level ledges, breakable crates, combo multipliers up to ×4, and shield/health/rapid-mallet pickups. The clothed opponents emit DNA/biohazard icons from the pelvis; all projectiles expire after 23 frames and fade over their last eight. Opponent defeats give 10/15/20 base points, reflected defeats add five, crates and pickups add five. Three lives. Controls: arrows/A-D, ↑/W double jump, Space swing, Shift dash; touch equivalents provided.
 - **Fappy Turd:** fap through the gates; one point per gate.
 - **Spunk Invaders:** swimming tadpole projectiles turn egg invaders into fading
   embryos rendered from `/static/Embryo.png`. Ten points per egg, plus 25 per wave.
@@ -34,14 +34,18 @@ abandons the previous unfinished round.
 Each user has one best positive score per game and rules version. Ties favour the
 best set first. Replay validation prevents simply posting arbitrary numbers; it
 cannot distinguish a human from a program producing valid controls. If the rules
-change, increment `RULES_VERSION` in both implementations so incomparable scores
-are kept on separate leaderboards.
+change, increment the relevant game version in both implementations so incomparable scores
+are kept on separate leaderboards. `game_rules_version()` / `rulesVersion()` select
+Hammer-Time version 2 while the other games retain version 1. Earlier Hammer-Time
+scores remain stored under version 1; Hazard Edition uses its own board.
 
 ## Validation
 
 Run `node tests/check_arcade_js.cjs` from the repository root to replay the recorded
 round fixtures in JavaScript. The same fixtures are checked on the server by
 `jokeDB=/tmp/arcade-test.db python -m unittest discover -s tests -p test_arcade.py`.
+`tests/fixtures/hammer_snapshots.json` also records complete matching JavaScript
+states across four seeds; the Python suite verifies every hazard, pickup and counter.
 Always use an explicitly disposable `/tmp/` database for tests.
 
 Hammer-Time artwork is in `hammer-characters.png`, a transparent 2×2 atlas generated with the built-in image tool from user-provided references. The source rectangles and mallet drawing are in `hammer_art.js`; deterministic rules are mirrored in `hammer.js` and `app/arcade/hammer.py`.

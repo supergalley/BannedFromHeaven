@@ -69,7 +69,7 @@
     touchControls.replaceChildren();
     touchControls.classList.toggle('arcade-dpad',game==='hell-serpent');
     player.classList.toggle('has-dpad',game==='hell-serpent');
-    const definitions=game==='hammer-time'?[[1,'←',''],[2,'→',''],[4,'JUMP',''],[8,'SWING','control-fire']]:game==='flappy-devil'?[[1,'FAP','control-flap']]:game==='spunk-invaders'?[[1,'←',''],[4,'FIRE','control-fire'],[2,'→','']]:[[1,'↑','control-up'],[8,'←','control-left'],[2,'→','control-right'],[4,'↓','control-down']];
+    const definitions=game==='hammer-time'?[[1,'←',''],[2,'→',''],[4,'JUMP',''],[16,'DASH',''],[8,'SWING','control-fire']]:game==='flappy-devil'?[[1,'FAP','control-flap']]:game==='spunk-invaders'?[[1,'←',''],[4,'FIRE','control-fire'],[2,'→','']]:[[1,'↑','control-up'],[8,'←','control-left'],[2,'→','control-right'],[4,'↓','control-down']];
     definitions.forEach(([mask,label,className])=>{
       const button=document.createElement('button');button.type='button';button.className='arcade-control '+className;button.textContent=label;
       button.setAttribute('aria-label',label==='←'?'Move left':label==='→'?'Move right':label==='↑'?'Move up':label==='↓'?'Move down':label);
@@ -117,7 +117,7 @@
     setText('arcade-overlay-copy','Opening your round…');status.textContent='Starting…';status.classList.remove('text-warning');
     try{
       const data=await api('/'+game+'/start',{});
-      if(data.rules_version!==core.RULES_VERSION)throw new Error('The game has been updated. Refresh this page before playing.');
+      if(data.rules_version!==core.rulesVersion(game))throw new Error('The game has been updated. Refresh this page before playing.');
       run=data.run_id;state=core.create(game,data.seed);events=[];recordedInput=0;pending=null;accumulator=0;lastTime=performance.now();
       phase='playing';overlay.hidden=true;pauseButton.disabled=false;pauseButton.textContent='Pause';status.textContent='Personal best saves automatically at game over.';
       canvas.focus({preventScroll:true});updateHud();
@@ -134,6 +134,7 @@
     resetControls();phase='playing';overlay.hidden=true;pauseButton.textContent='Pause';lastTime=performance.now();accumulator=0;canvas.focus({preventScroll:true});
   }
   function endingCopy(){
+    if(game==='hammer-time')return (state.reason==='hammer-time'?'90 seconds survived!':'Out of lives.')+' Best chain: '+state.best_combo+' · Hazards deflected: '+state.deflections+'.';
     return ({'hammer-hit':'Out of lives. Time for another stroll.','hammer-time':'Time up! That was a busy 90 seconds.',crash:'The gates of hell claim another one.',hit:'The eggs got the better of you.',invasion:'The invasion reached your launcher.',wall:'The walls remain undefeated.',tail:'You got a little too close to yourself.',cleared:'Every soul collected. Absolute menace.',time:'Five minutes of chaos. Nicely done.'})[state.reason]||'Another round in the books.';
   }
   function finish(){
@@ -158,7 +159,7 @@
     let touch=0;for(const mask of touches.values())touch|=mask;
     if(game==='spunk-invaders')for(const x of aims.values())touch|=4|(x<state.x/100-12?1:x>state.x/100+12?2:0);
     if(game==='hell-serpent')return snakeDirection;
-    if(game==='hammer-time')return ((keys.has('arrowleft')||keys.has('a')||(touch&1))?1:0)|((keys.has('arrowright')||keys.has('d')||(touch&2))?2:0)|((keys.has('arrowup')||keys.has('w')||(touch&4))?4:0)|((keys.has(' ')||(touch&8))?8:0);
+    if(game==='hammer-time')return ((keys.has('arrowleft')||keys.has('a')||(touch&1))?1:0)|((keys.has('arrowright')||keys.has('d')||(touch&2))?2:0)|((keys.has('arrowup')||keys.has('w')||(touch&4))?4:0)|((keys.has(' ')||(touch&8))?8:0)|((keys.has('shift')||(touch&16))?16:0);
     if(game==='flappy-devil'){if(flapQueued){if(recordedInput===1)return 0;flapQueued=false;return 1;}return (keys.has(' ')||keys.has('arrowup')||keys.has('w')||(touch&1))?1:0;}
     return ((keys.has('arrowleft')||keys.has('a')||(touch&1))?1:0)|((keys.has('arrowright')||keys.has('d')||(touch&2))?2:0)|((keys.has(' ')||(touch&4))?4:0);
   }
@@ -166,7 +167,7 @@
     setText('arcade-score',format(state.score));
     const left=Math.max(0,Math.ceil(((game==='hammer-time'?2700:core.MAX_FRAMES)-(phase==='idle'?0:state.frame))/core.FPS));
     setText('arcade-time',Math.floor(left/60)+':'+String(left%60).padStart(2,'0'));
-    setText('arcade-extra',phase==='idle'?'Ready when you are':game==='flappy-devil'?(!state.started?'Tap or press Space to fap':'Gates cleared'):game==='spunk-invaders'?'Wave '+state.wave+' · '+('♥ '.repeat(Math.max(0,state.lives))).trim():game==='hammer-time'?('♥ '.repeat(Math.max(0,state.lives))).trim()+' · '+state.hits+' hits':state.body.length+' segments · '+state.apples+' souls');
+    setText('arcade-extra',phase==='idle'?'Ready when you are':game==='flappy-devil'?(!state.started?'Tap or press Space to fap':'Gates cleared'):game==='spunk-invaders'?'Wave '+state.wave+' · '+('♥ '.repeat(Math.max(0,state.lives))).trim():game==='hammer-time'?('♥ '.repeat(Math.max(0,state.lives))).trim()+' · '+state.hits+' hits · '+(state.combo||0)+' combo':state.body.length+' segments · '+state.apples+' souls');
   }
   function resize(){dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=480*dpr;canvas.height=640*dpr;}
   function animate(time){
@@ -189,7 +190,7 @@
     if(event.target.closest('button')&&!event.target.classList.contains('arcade-control'))return;
     const key=event.key.toLowerCase();
     if((key==='p'||key==='escape')&&!event.repeat&&isLive()){event.preventDefault();phase==='paused'?resume():pause();return;}
-    if(![' ','arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].includes(key))return;
+    if(![' ','arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].includes(key)&&!(game==='hammer-time'&&key==='shift'))return;
     if(key===' '&&!event.repeat&&(phase==='idle'||phase==='over')){event.preventDefault();startRound();return;}
     if(phase!=='playing')return;
     event.preventDefault();keys.add(key);
