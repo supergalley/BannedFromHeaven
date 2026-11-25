@@ -5,6 +5,8 @@ import threading
 import time
 from datetime import datetime, timedelta
 from sqlalchemy import or_
+from flask import current_app
+from urllib.parse import urlsplit
 from . import db
 from .models import PushDelivery, PushEvent, PushSubscription, Message, UserWarning, User, Joke
 from .push import identity, unread_count
@@ -60,6 +62,13 @@ def dispatch_one(sender=None):
             PushEvent.created_at<=event.created_at+timedelta(seconds=5)).first():
         body='A warning strike and suspension were issued. Open your profile for details.'
     payload=dict(title=event.title,body=body,url=event.url,tag=event.event_key,badge=unread_count(event.user_id))
+    # Include Apple's native navigation field, retaining legacy fields for older workers.
+    configured=(current_app.config.get('DOMAIN') or current_app.config.get('CANONICAL_HOST') or 'bannedfromheaven.com').strip().rstrip('/')
+    base=urlsplit(configured if '://' in configured else 'https://'+configured)
+    origin='https://'+base.netloc
+    path=event.url if event.url.startswith('/') and not event.url.startswith('//') else '/notifications'
+    payload.update(web_push=8030,notification=dict(title=event.title,body=body,
+        navigate=origin+path,tag=event.event_key,app_badge=str(payload['badge'])))
     try:
         sender(subscription_info=dict(endpoint=sub.endpoint,keys=dict(p256dh=sub.p256dh,auth=sub.auth)),
                data=json.dumps(payload),vapid_private_key=Vapid02.from_pem(identity().private_key.encode()),

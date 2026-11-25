@@ -251,3 +251,12 @@ badge may lag after messages are read elsewhere. Home Screen installation and
 explicit permission are required on iOS 16.4+. Signing out disconnects the current
 device. Reverting the code leaves only additional tables; old code
 continues to run and the inactive service worker does not affect page requests.
+
+Notification links include Safari's native `navigate` destination and the legacy
+URL fields. The click handler foregrounds an existing app first, asks the page to
+route directly, and falls back to native navigation/opening a new window. A clicked
+destination is kept in device-local IndexedDB for at most five minutes, then
+acknowledged and cleared on arrival. The shared page bootstrap recovers it after
+a cold start at the homepage or a sign-in redirect; it does not cache page content.
+Run `node tests/check_push_sw.cjs` for background/cold-start, failed-client, native
+link and destination-validation regressions.

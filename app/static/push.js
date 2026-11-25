@@ -30,7 +30,7 @@
     }catch(error){text(error.message);}
   }
   async function start(){
-    try{if(supported){registration=await navigator.serviceWorker.register('/push-sw.js',{scope:'/'});await navigator.serviceWorker.ready;subscription=await registration.pushManager.getSubscription();}await refresh();}catch(error){text('Could not prepare notifications. Please reload and try again.');controls();}
+    try{if(supported){registration=await navigator.serviceWorker.register('/push-sw.js?v=3',{scope:'/',updateViaCache:'none'});await navigator.serviceWorker.ready;subscription=await registration.pushManager.getSubscription();}await refresh();}catch(error){text('Could not prepare notifications. Please reload and try again.');controls();}
   }
   enable?.addEventListener('click',async()=>{
     if(busy||!supported||(ios&&!standalone))return;

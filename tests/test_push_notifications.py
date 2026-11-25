@@ -60,6 +60,9 @@ class PushTest(unittest.TestCase):
         payload=json.loads(send.call_args.kwargs['data'])
         self.assertEqual(payload['badge'],2)
         self.assertEqual(payload['url'],f'/messages/{msg.id}')
+        self.assertEqual(payload['web_push'],8030)
+        self.assertEqual(payload['notification']['navigate'],f'https://bannedfromheaven.com/messages/{msg.id}')
+        self.assertEqual(payload['notification']['app_badge'],'2')
         self.assertNotIn('private',payload['body'])
         self.assertFalse(dispatch_one(send));self.assertEqual(send.call_count,1)
 
@@ -168,6 +171,10 @@ class PushTest(unittest.TestCase):
         for kind in ('ban','strike'):
             self.assertEqual(PushEvent.query.filter_by(kind=kind).one().url,'/user/recipient#account-status')
         self.assertEqual(PushEvent.query.filter_by(kind='milestone').one().url,f'/jokes/{joke.id}')
+        self.due();send=Mock()
+        while dispatch_one(send):pass
+        milestone=next(json.loads(call.kwargs['data']) for call in send.call_args_list if json.loads(call.kwargs['data'])['tag'].startswith('joke-ten:'))
+        self.assertEqual(milestone['notification']['navigate'],f'https://bannedfromheaven.com/jokes/{joke.id}')
         own=self.client.get('/user/recipient').get_data(as_text=True)
         self.assertIn('id="account-status"',own)
         self.assertIn('Ban remaining:',own)
