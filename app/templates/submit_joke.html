@@ -2,6 +2,7 @@
 {% block title %}Submit joke - BannedFromHeaven.com{% endblock %}
 {% block content %}
 {% include "joke_editor_assets.html" %}
+<link rel="stylesheet" href="{{ url_for('static', filename='meme_crop.css') }}?v=1">
 {% set active_draft = draft %}
 {% set form_body = request.form.get('body') if request.form.get('body') is not none else (active_draft.body if active_draft else '') %}
 {% set form_salute = request.form.get('salute_to') if request.form.get('salute_to') is not none else (active_draft.salute_to if active_draft and active_draft.salute_to else '') %}
@@ -157,6 +158,7 @@
                style="max-width:100%; max-height:260px; border:1px solid #333; border-radius:10px; background:#111;">
           <div class="d-flex gap-2 align-items-center mt-2">
             <div id="meme-preview-meta" class="small text-muted"></div>
+            <button type="button" id="meme-crop-edit" class="btn btn-sm btn-outline-light">Adjust Crop</button>
             <button type="button" id="meme-clear" class="btn btn-sm btn-outline-secondary ms-auto">
               Clear image
             </button>
@@ -217,8 +219,10 @@
 <div class="row justify-content-center mt-4">
 🤠
 </div>
+{% include "meme_crop_dialog.html" %}
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='meme_crop.js') }}?v=1" defer></script>
 <!-- tus client for resumable uploads (used only for meme/clip) -->
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4/dist/tus.min.js"></script>
 <script>
@@ -347,6 +351,42 @@ document.addEventListener('DOMContentLoaded', () => {
   const clipInput = document.getElementById('clip-file-input');
 
   let memeObjectUrl = null;
+  let imageSelectionGeneration = 0;
+  let cropBusy = false;
+  let cropButtonState = null;
+  function setCropBusy(value) {
+    const buttons = [document.getElementById('submitBtn'), document.getElementById('saveDraftBtn')];
+    if (value && !cropBusy) {
+      cropButtonState = buttons.map(button => !!button?.disabled);
+      buttons.forEach(button => { if (button) button.disabled = true; });
+    } else if (!value && cropBusy) {
+      buttons.forEach((button, index) => { if (button) button.disabled = cropButtonState[index]; });
+      cropButtonState = null;
+    }
+    cropBusy = value;
+  }
+  async function selectMemeFile(file) {
+    if (!file) return;
+    const generation = ++imageSelectionGeneration;
+    setCropBusy(true);
+    try {
+      const selected = window.BFHMemeCrop?.choose ? await window.BFHMemeCrop.choose(file) : file;
+      if (generation !== imageSelectionGeneration) return;
+      const dt = new DataTransfer();
+      dt.items.add(selected);
+      memeInput.files = dt.files;
+      if (clearMediaInput) clearMediaInput.value = '0';
+      setMemeStatus(`Selected: ${selected.name} (${Math.round(selected.size / 1024)} KB)`);
+      showMemePreview(selected);
+    } catch (error) {
+      if (generation === imageSelectionGeneration) {
+        showMemePreview(memeInput.files?.[0] || file);
+        setMemeStatus('Could not apply the crop in this browser. The full image is selected.');
+      }
+    } finally {
+      if (generation === imageSelectionGeneration) setCropBusy(false);
+    }
+  }
 
   function hasDraftMeme() {
     return draftMemeExisting && draftMemeExisting.dataset.hasMedia === '1'
@@ -383,8 +423,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function syncPostTypeFromMedia() {
     // Clip wins if a video is present; else meme if image; else joke.
-    if (hasNewClip() || hasDraftClip()) setPostType('clip');
-    else if (hasNewMeme() || hasDraftMeme()) setPostType('meme');
+    if (hasNewClip()) setPostType('clip');
+    else if (hasNewMeme()) setPostType('meme');
+    else if (hasDraftClip()) setPostType('clip');
+    else if (hasDraftMeme()) setPostType('meme');
     else setPostType('joke');
   }
 
@@ -406,6 +448,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function clearMemePreview() {
+    imageSelectionGeneration++;
+    window.BFHMemeCrop?.cancel?.();
+    setCropBusy(false);
     if (memeObjectUrl) URL.revokeObjectURL(memeObjectUrl);
     memeObjectUrl = null;
     if (memePreview) memePreview.removeAttribute('src');
@@ -420,7 +465,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const file = memeInput.files?.[0];
       if (file) {
         if (clearMediaInput) clearMediaInput.value = '0';
-        showMemePreview(file);
+        selectMemeFile(file);
       } else {
         clearMemePreview();
       }
@@ -441,6 +486,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
+
+  document.getElementById('meme-crop-edit')?.addEventListener('click', () => {
+    const file = memeInput?.files?.[0];
+    if (file) selectMemeFile(file);
+  });
 
   if (memeClearBtn) {
     memeClearBtn.addEventListener('click', clearMemePreview);
@@ -476,12 +526,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function putFileIntoInput(file) {
-    const dt = new DataTransfer();
-    dt.items.add(file);
-    if (memeInput) memeInput.files = dt.files;
-    if (clearMediaInput) clearMediaInput.value = '0';
-    setMemeStatus(`Selected: ${file.name} (${Math.round(file.size/1024)} KB)`);
-    showMemePreview(file);
+    selectMemeFile(file);
   }
 
   function extractImageFileFromClipboard(e) {
@@ -501,6 +546,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const imgFile = extractImageFileFromClipboard(e);
       if (!imgFile) return;
       e.preventDefault();
+      e.stopPropagation();
       const niceName = imgFile.name && imgFile.name !== 'image.png'
         ? imgFile.name
         : `pasted-${Date.now()}.png`;
@@ -569,6 +615,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function tusUploadMedia({ asDraft }) {
+    if (cropBusy) { setStatus('Finish choosing the image crop first.'); return true; }
     syncPostTypeFromMedia();
     const jt = (jokeTypeInput && jokeTypeInput.value) || 'joke';
     const isMeme = jt === 'meme';
@@ -677,6 +724,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (saveDraftBtn) {
     saveDraftBtn.addEventListener('click', async () => {
+      if (cropBusy) return;
       syncPostTypeFromMedia();
       const jt = (jokeTypeInput && jokeTypeInput.value) || 'joke';
       const isMeme = jt === 'meme';
@@ -703,6 +751,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   form.addEventListener('submit', async (e) => {
+    if (cropBusy) { e.preventDefault(); setStatus('Finish choosing the image crop first.'); return; }
     // Save draft path is a normal POST (button sets form_action before submit)
     if (formActionInput && formActionInput.value === 'save_draft') {
       return;

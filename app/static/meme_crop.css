@@ -1,0 +1,25 @@
+.meme-crop-dialog { color:#f2f2f5; background:#202026; border:1px solid #666; border-radius:14px; padding:0; width:min(760px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); box-shadow:0 12px 60px #0009; }
+.meme-crop-dialog::backdrop { background:#000b; }
+.meme-crop-header { padding:18px 20px 6px; }
+.meme-crop-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.meme-crop-heading h3 { font-size:1.15rem; margin:0; }
+.meme-crop-close { border:0; background:transparent; color:#ddd; font-size:1.6rem; line-height:1; padding:6px; }
+.meme-crop-help { color:#c8c8d0; font-size:.85rem; margin:8px 0 0; }
+.meme-crop-stage { padding:24px; background:#111116; width:100%; }
+.meme-crop-image-wrap { position:relative; margin:auto; line-height:0; }
+.meme-crop-image-wrap img { display:block; width:100%; height:100%; user-select:none; -webkit-user-drag:none; }
+.meme-crop-mask { position:absolute; background:#0009; pointer-events:none; }
+.meme-crop-selection { position:absolute; border:2px solid #fff; box-shadow:0 0 0 1px #000a; pointer-events:none; }
+.meme-crop-edge { position:absolute; padding:0; border:0; background:transparent; pointer-events:auto; touch-action:none; }
+.meme-crop-edge::after { content:""; position:absolute; border-radius:4px; background:#fff; box-shadow:0 1px 5px #000b; }
+.meme-crop-edge[data-crop-edge="left"],.meme-crop-edge[data-crop-edge="right"] { top:0; bottom:0; width:44px; cursor:ew-resize; }
+.meme-crop-edge[data-crop-edge="left"] { left:-23px; }.meme-crop-edge[data-crop-edge="right"] { right:-23px; }
+.meme-crop-edge[data-crop-edge="left"]::after,.meme-crop-edge[data-crop-edge="right"]::after { width:6px; height:32px; top:calc(50% - 16px); left:19px; }
+.meme-crop-edge[data-crop-edge="top"],.meme-crop-edge[data-crop-edge="bottom"] { left:0; right:0; height:44px; cursor:ns-resize; }
+.meme-crop-edge[data-crop-edge="top"] { top:-23px; }.meme-crop-edge[data-crop-edge="bottom"] { bottom:-23px; }
+.meme-crop-edge[data-crop-edge="top"]::after,.meme-crop-edge[data-crop-edge="bottom"]::after { width:32px; height:6px; left:calc(50% - 16px); top:19px; }
+.meme-crop-edge:focus-visible::after { background:#ad93ff; outline:2px solid #16121f; }
+.meme-crop-footer { padding:12px 20px 18px; position:sticky; bottom:0; background:#202026; border-top:1px solid #444; }
+.meme-crop-footer p { margin:0 0 8px; font-size:.8rem; color:#c8c8d0; }
+.meme-crop-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; }
+.meme-crop-footer [data-crop-error]:empty { display:none; }

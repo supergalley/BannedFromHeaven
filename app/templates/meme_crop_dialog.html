@@ -1,0 +1,30 @@
+<dialog id="meme-crop-dialog" class="meme-crop-dialog" aria-labelledby="meme-crop-title" aria-describedby="meme-crop-help">
+  <div class="meme-crop-header">
+    <div class="meme-crop-heading">
+      <h3 id="meme-crop-title">Crop your image</h3>
+      <button type="button" class="meme-crop-close" data-crop-full aria-label="Close and use the full image">×</button>
+    </div>
+    <p id="meme-crop-help" class="meme-crop-help">Drag any of the four borders inward. You can also focus an edge and use the arrow keys.</p>
+    <p class="meme-crop-help" data-crop-suggestion role="status"></p>
+  </div>
+  <div class="meme-crop-stage">
+    <div class="meme-crop-image-wrap">
+      <img alt="Original image with adjustable crop borders" draggable="false">
+      {% for edge in ('top', 'bottom', 'left', 'right') %}<span class="meme-crop-mask" data-crop-mask="{{ edge }}" aria-hidden="true"></span>{% endfor %}
+      <div class="meme-crop-selection">
+        {% for edge in ('left', 'right', 'top', 'bottom') %}
+        <button type="button" class="meme-crop-edge" data-crop-edge="{{ edge }}" role="slider" aria-label="{{ edge|capitalize }} crop edge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ 100 if edge in ('right', 'bottom') else 0 }}"></button>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="meme-crop-footer">
+    <p data-crop-info></p>
+    <p data-crop-gif hidden>Cropping a GIF creates a still image. Full Image keeps the original GIF.</p>
+    <p data-crop-error role="status"></p>
+    <div class="meme-crop-actions">
+      <button type="button" class="btn btn-outline-light" data-crop-full>Full Image</button>
+      <button type="button" class="btn btn-primary" data-crop-use>Use Selection</button>
+    </div>
+  </div>
+</dialog>
