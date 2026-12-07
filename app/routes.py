@@ -995,6 +995,21 @@ def edit_joke(joke_id):
         abort(403)
 
     if request.method == "POST":
+        cropped_image = request.files.get("cropped_image")
+        new_image_filename = None
+        if cropped_image and cropped_image.filename:
+            # Validate before changing any existing post fields or image reference.
+            if not joke.is_meme or not joke.image_filename:
+                abort(400)
+            try:
+                new_image_filename = process_meme_image(cropped_image)
+            except ValueError as exc:
+                flash(str(exc), "danger")
+                categories = Category.query.order_by(Category.name).all()
+                return render_template(
+                    "edit_joke.html", joke=joke, categories=categories,
+                    subcategories_by_category=subcategories_by_category_map(categories),
+                ), 400
         body = request.form.get("body", "")
         body, body_format = prepare_joke_body(body, request.form.get("body_format"), current_user)
         body = body.replace("\r\n", "\n")
@@ -1020,6 +1035,10 @@ def edit_joke(joke_id):
             request.form.get("salute_to", ""),
             actor_username=current_user.username,
         )
+
+        if new_image_filename:
+            joke.image_filename = new_image_filename
+            joke.is_meme = True
 
         db.session.commit()
         return redirect(url_for("main.joke_detail", joke_id=joke.id))
