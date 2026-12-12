@@ -17,7 +17,7 @@
     <h3 class="mb-2">Possible matches</h3>
     <p class="text-muted">
       These existing posts look similar to what you wrote (even if the wording differs).
-      Please check you are not re-posting someone else’s gag. If yours is original, confirm below.
+      Please check you are not re-posting someone else’s gag. If yours is original, confirm below. The matches will also be sent to moderators for review.
     </p>
     {% endif %}
 
@@ -87,9 +87,8 @@
       {% if draft_image_filename %}
       <input type="hidden" name="image_filename" value="{{ draft_image_filename }}">
       {% endif %}
-      {% if matched_joke_id %}
-      <input type="hidden" name="matched_joke_id" value="{{ matched_joke_id }}">
-      <input type="hidden" name="matched_score" value="{{ matched_score or '' }}">
+      {% if suggestion_token %}
+      <input type="hidden" name="suggestion_token" value="{{ suggestion_token }}">
       {% endif %}
       {% if draft_id %}
       <input type="hidden" name="draft_id" value="{{ draft_id }}">

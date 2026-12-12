@@ -268,7 +268,9 @@ def pending_duplicate_queue():
     from .models import JokeDupePair
     quarantined = db.session.query(Joke.id).filter(Joke.is_quarantined.is_(True))
     return JokeDupePair.query.filter(
-        JokeDupePair.status == "pending", JokeDupePair.score >= 0.75,
+        JokeDupePair.status == "pending",
+        or_(JokeDupePair.score >= 0.75,
+            and_(JokeDupePair.score >= 0.72, JokeDupePair.detail == "User confirmed original on submit")),
         ~JokeDupePair.joke_older_id.in_(quarantined),
         ~JokeDupePair.joke_newer_id.in_(quarantined),
     )
@@ -2306,6 +2308,7 @@ def submit_joke():
         if not confirm_original and image_filename:
             try:
                 from .similarity import find_similar_memes
+                from .duplicate_suggestions import sign_suggestions
 
                 def _load_by_ids(ids):
                     return approved_jokes_query().filter(Joke.id.in_(list(ids))).all()
@@ -2329,8 +2332,8 @@ def submit_joke():
                         draft_salute_to=salute_to or "",
                         draft_id=draft.id if draft else "",
                         hard_block=False,
-                        matched_joke_id=similar[0][0].id if similar else None,
-                        matched_score=similar[0][1] if similar else None,
+                        suggestion_token=sign_suggestions(similar, actor_id=current_user.id,
+                            body=body, image_filename=image_filename),
                     )
             except Exception:
                 current_app.logger.exception("similar-meme check failed; posting anyway")
@@ -2399,6 +2402,7 @@ def submit_joke():
         if not confirm_original:
             try:
                 from .similarity import find_similar_jokes, find_recent_quick_dupes
+                from .duplicate_suggestions import sign_suggestions
 
                 fuzzy_pool = (
                     approved_jokes_query()
@@ -2440,6 +2444,8 @@ def submit_joke():
                     return render_template(
                         "submit_similar.html",
                         similar=similar,
+                        suggestion_token=sign_suggestions(similar, actor_id=current_user.id, body=body),
+                        draft_subcategory_id=subcategory_id or "",
                         draft_body=body,
                         draft_body_format=body_format,
                         draft_category_id=category_id or "",
@@ -2538,31 +2544,13 @@ def submit_joke():
     from .duplicates import flag_local_text_duplicates
     flag_local_text_duplicates(joke)
 
-    # Auto-flag user-confirmed matches for moderator duplicate review queue
-    matched_id = request.form.get("matched_joke_id", type=int)
-    matched_sc = request.form.get("matched_score", type=float)
-    if matched_id and matched_id != joke.id:
-        try:
-            from .models import JokeDupePair
-            older_id = min(matched_id, joke.id)
-            newer_id = max(matched_id, joke.id)
-            existing_pair = JokeDupePair.query.filter_by(
-                joke_older_id=older_id,
-                joke_newer_id=newer_id,
-            ).first()
-            if not existing_pair:
-                db.session.add(
-                    JokeDupePair(
-                        joke_older_id=older_id,
-                        joke_newer_id=newer_id,
-                        score=min(1.0, max(0.0, matched_sc or 0.85)),
-                        method="image_embed" if is_meme else "embed",
-                        status="pending",
-                        detail="User confirmed original on submit",
-                    )
-                )
-        except Exception:
-            current_app.logger.exception("Failed to auto-enqueue user-confirmed duplicate pair")
+    # Signed evidence retains every displayed suggestion, even if X4 is now offline.
+    from .duplicate_suggestions import queue_ignored_suggestions
+    try:
+        queue_ignored_suggestions(joke, request.form.get("suggestion_token"))
+    except ValueError:
+        db.session.rollback()
+        abort(400, description="This duplicate check expired or changed. Return to Submit and check again.")
 
     if joke.review_status == "approved":
         auto_vote = Vote(user_id=current_user.id, joke_id=joke.id, value=1)
