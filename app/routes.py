@@ -1040,6 +1040,9 @@ def edit_joke(joke_id):
             joke.image_filename = new_image_filename
             joke.is_meme = True
 
+        from .duplicates import flag_local_text_duplicates
+        flag_local_text_duplicates(joke)
+
         db.session.commit()
         return redirect(url_for("main.joke_detail", joke_id=joke.id))
 
@@ -2531,6 +2534,9 @@ def submit_joke():
     joke.review_status = "pending" if current_user.needs_moderator else "approved"
     db.session.add(joke)
     db.session.flush()
+
+    from .duplicates import flag_local_text_duplicates
+    flag_local_text_duplicates(joke)
 
     # Auto-flag user-confirmed matches for moderator duplicate review queue
     matched_id = request.form.get("matched_joke_id", type=int)

@@ -530,6 +530,53 @@ def resolve_dupe_pair(
     return f"Archived joke #{delete_id} as duplicate of #{keep_id}."
 
 
+def flag_local_text_duplicates(joke=None):
+    """Queue exact matches across all history, or strong matches for one saved post.
+
+    Caller commits. Existing moderator decisions are never reopened.
+    Full backfills group exact text in linear time; per-post checks also compare fuzzy text.
+    """
+    from .similarity import normalize, text_duplicate_score
+
+    rows = Joke.query.filter(
+        Joke.is_meme.is_(False), Joke.is_clip.is_(False),
+        Joke.is_quarantined.is_(False),
+    ).order_by(Joke.created_at, Joke.id).all()
+    if joke is not None and (joke.is_meme or joke.is_clip or joke.is_quarantined):
+        return 0
+    existing = {(p.joke_older_id, p.joke_newer_id): p for p in JokeDupePair.query.all()}
+    groups = {}
+    added = 0
+    target = normalize(joke.body) if joke is not None else None
+    for row in rows:
+        norm = normalize(row.body)
+        if not norm:
+            continue
+        if joke is None:
+            matches = [(other, 1.0, "exact") for other in groups.get(norm, [])]
+            groups.setdefault(norm, []).append(row)
+        elif row.id != joke.id:
+            match = text_duplicate_score(target, norm, .92)
+            matches = [(joke, *match)] if match else []
+        else:
+            continue
+        for other, score, method in matches:
+            older, newer = sorted([row, other], key=lambda j: (j.created_at or datetime.min, j.id))
+            key = (older.id, newer.id)
+            previous = existing.get(key)
+            if previous:
+                if previous.status == "pending" and score > previous.score:
+                    previous.score, previous.method = score, method
+                continue
+            pair = JokeDupePair(joke_older_id=older.id, joke_newer_id=newer.id,
+                score=score, method=method, status="pending",
+                detail="Local text comparison (case, punctuation and spacing normalised)")
+            db.session.add(pair)
+            existing[key] = pair
+            added += 1
+    return added
+
+
 def ingest_dupe_pairs(pairs: list[dict]) -> dict:
     """
     Upsert candidate pairs from the X4 scanner.
@@ -595,5 +642,6 @@ def ingest_dupe_pairs(pairs: list[dict]) -> dict:
         )
         added += 1
 
+    added += flag_local_text_duplicates()
     db.session.commit()
     return {"added": added, "updated": updated, "skipped": skipped}

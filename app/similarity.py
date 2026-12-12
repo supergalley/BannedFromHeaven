@@ -37,6 +37,24 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+def text_duplicate_score(norm: str, other: str, min_score: float = .72):
+    """Exact nonempty text always matches; short near-matches need stronger evidence."""
+    if not norm or not other:
+        return None
+    if norm == other:
+        return 1.0, "exact"
+    shortest = min(len(norm), len(other))
+    if shortest < 12:
+        return None  # One changed word can reverse a very short punchline.
+    threshold = max(min_score, .92 if shortest < 24 else .85 if shortest < 60 else 0)
+    # Cheap upper bounds avoid expensive comparisons against unrelated history.
+    matcher = SequenceMatcher(None, norm, other)
+    if matcher.real_quick_ratio() < threshold or matcher.quick_ratio() < threshold:
+        return None
+    score = matcher.ratio()
+    return (score, "fuzzy") if score >= threshold else None
+
+
 def mbed_path() -> Path | None:
     for c in MBED_CANDIDATES:
         if not c:
@@ -150,19 +168,14 @@ def fuzzy_candidates(
 ) -> list[tuple[object, float, str]]:
     """jokes: iterable of objects with .id .body .title"""
     norm = normalize(body)
-    if len(norm) < 12:
+    if not norm:
         return []
     out: list[tuple[object, float, str]] = []
     for j in jokes:
         other = normalize(getattr(j, "body", None) or "")
-        if len(other) < 12:
-            continue
-        if other == norm:
-            score, method = 1.0, "exact"
-        else:
-            score = SequenceMatcher(None, norm, other).ratio()
-            method = "fuzzy"
-        if score >= min_score:
+        match = text_duplicate_score(norm, other, min_score)
+        if match:
+            score, method = match
             out.append((j, score, method))
     out.sort(key=lambda t: t[1], reverse=True)
     return out[:limit]
@@ -215,7 +228,7 @@ def find_recent_quick_dupes(
     from .models import Joke
 
     norm = normalize(body)
-    if len(norm) < 12:
+    if not norm:
         return []
 
     cutoff = datetime.utcnow() - timedelta(hours=max(1, hours))
@@ -260,16 +273,10 @@ def find_recent_quick_dupes(
     hits: list[tuple[object, float, str]] = []
     for j in pool:
         other = normalize(getattr(j, "body", None) or "")
-        if len(other) < 12:
+        match = text_duplicate_score(norm, other, min(same_user_min, site_min))
+        if not match:
             continue
-        if other == norm:
-            score, method = 1.0, "exact"
-        else:
-            # Quick reject on length mismatch before SequenceMatcher
-            if abs(len(other) - len(norm)) > max(40, int(0.35 * max(len(other), len(norm)))):
-                continue
-            score = SequenceMatcher(None, norm, other).ratio()
-            method = "fuzzy"
+        score, method = match
         is_own = actor_user_id is not None and int(j.user_id) == int(actor_user_id)
         thr = same_user_min if is_own else (1.0 if site_exact_only else site_min)
         if score >= thr:
