@@ -269,6 +269,15 @@ def create_app():
         except Exception:
             # Table may already exist from a sibling worker — safe to continue.
             db.session.rollback()
+        # create_all does not add indexes to existing tables. IF NOT EXISTS is
+        # safe when both Gunicorn workers start at once.
+        with db.engine.begin() as conn:
+            for statement in (
+                "CREATE INDEX IF NOT EXISTS ix_comments_joke_created ON comments (joke_id, created_at)",
+                "CREATE INDEX IF NOT EXISTS ix_votes_joke_value ON votes (joke_id, value)",
+                "CREATE INDEX IF NOT EXISTS ix_votes_positive_created_joke ON votes (created_at, joke_id, value) WHERE value > 0",
+            ):
+                conn.exec_driver_sql(statement)
         try:
             with db.engine.begin() as conn:
                 conn.exec_driver_sql("""INSERT OR IGNORE INTO push_events

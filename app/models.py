@@ -375,7 +375,8 @@ class Joke(db.Model):
 
     @property
     def comment_count(self):
-        # if lazy="dynamic", this is a query
+        if "_feed_comment_count" in self.__dict__:
+            return self._feed_comment_count
         return len(self.comments)
 
     # NEW FIELDS
@@ -1275,3 +1276,10 @@ class JokeReport(db.Model):
 
     joke = db.relationship("Joke", foreign_keys=[joke_id])
     reporter = db.relationship("User", foreign_keys=[reporter_id])
+
+
+# Query-oriented indexes; preserve the existing (user_id, joke_id) uniqueness index.
+db.Index("ix_comments_joke_created", Comment.joke_id, Comment.created_at)
+db.Index("ix_votes_joke_value", Vote.joke_id, Vote.value)
+db.Index("ix_votes_positive_created_joke", Vote.created_at, Vote.joke_id, Vote.value,
+         sqlite_where=Vote.value > 0)

@@ -25,6 +25,7 @@ from flask_login import login_required, current_user
 from functools import wraps
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from sqlalchemy import desc, or_, and_, func, case, text
+from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 from werkzeug.utils import secure_filename
@@ -778,9 +779,25 @@ def fetch_feed_jokes(query, sort: str, show: int):
     Return (jokes, has_more). Fetches show+1 rows to detect another page.
     """
     query = apply_feed_sort(query, sort)
-    rows = query.limit(show + 1).all()
+    rows = query.options(*feed_relationships()).limit(show + 1).all()
     has_more = len(rows) > show
-    return rows[:show], has_more
+    visible = rows[:show]
+    load_feed_comment_counts(visible)
+    return visible, has_more
+
+
+def feed_relationships():
+    return (joinedload(Joke.author), joinedload(Joke.category), joinedload(Joke.subcategory))
+
+
+def load_feed_comment_counts(jokes):
+    if not jokes:
+        return
+    counts = dict(db.session.query(Comment.joke_id, func.count(Comment.id))
+                  .filter(Comment.joke_id.in_([j.id for j in jokes]))
+                  .group_by(Comment.joke_id).all())
+    for joke in jokes:
+        joke._feed_comment_count = counts.get(joke.id, 0)
 
 
 def feed_vote_map(jokes):
@@ -1430,7 +1447,8 @@ def search():
         query = query.order_by(Joke.created_at.desc())
 
     # Cap to keep it fast
-    results = query.limit(200).all()
+    results = query.options(*feed_relationships()).limit(200).all()
+    load_feed_comment_counts(results)
 
     # Vote glow mapping (same as index)
     vote_map = {}
@@ -1443,7 +1461,7 @@ def search():
         vote_map = {v.joke_id: v.value for v in votes}
     vote_tallies = feed_vote_tallies(results)
 
-    categories = Category.query.order_by(Category.name.asc()).all()
+    categories = Category.query.options(selectinload(Category.subcategories)).order_by(Category.name.asc()).all()
     subcategories_by_category = subcategories_by_category_map(categories)
     # Flat list of subcats relevant to selected categories (or all if none selected)
     searchable_subcategories = []

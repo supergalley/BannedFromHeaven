@@ -58,3 +58,6 @@ app/message_images/
 !app/static/arcade/flappy-turd-sprite.png
 
 !app/static/arcade/hammer-characters.png
+
+# Optimised site branding
+!app/static/site-logo.webp
