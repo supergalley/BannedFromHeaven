@@ -150,6 +150,7 @@
       <div class="flex-grow-1">
         {% if joke.is_meme and joke.image_filename %}
           <img src="{{ UPLOADS_URL }}/{{ joke.image_filename|urlencode }}"
+               loading="{{ 'eager' if loop.index <= 3 else 'lazy' }}" decoding="async"
                class="img-fluid mb-2 meme-img">
         {% endif %}
 
@@ -159,6 +160,7 @@
               {% if joke.video_thumb %}data-poster="{{ THUMBS_URL }}/{{ joke.video_thumb|urlencode }}"{% endif %}>
             {% if joke.video_thumb %}
               <img src="{{ THUMBS_URL }}/{{ joke.video_thumb|urlencode }}"
+                loading="{{ 'eager' if loop.index <= 3 else 'lazy' }}" decoding="async"
                 class="img-fluid"
                 alt="Video thumbnail"
                 style="width:100%; max-height:420px; object-fit:contain; border-radius:6px;">

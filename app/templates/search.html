@@ -200,7 +200,9 @@
       </div>
       <div class="flex-grow-1">
         {% if joke.is_meme and joke.image_filename %}
-          <img src="{{ UPLOADS_URL }}/{{ joke.image_filename|urlencode }}" class="img-fluid mb-2">
+          <img src="{{ UPLOADS_URL }}/{{ joke.image_filename|urlencode }}"
+               loading="{{ 'eager' if loop.index <= 3 else 'lazy' }}" decoding="async"
+               class="img-fluid mb-2">
         {% endif %}
         <p class="mt-1 mb-1" style="white-space:pre-wrap;">{{ joke|joke_body }}</p>
         <button type="button"
