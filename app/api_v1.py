@@ -452,15 +452,26 @@ def auth_me():
 
 @api_v1_bp.route("/sync/version", methods=["GET"])
 def sync_version():
+    from .public_cache import SYNC_TOTAL_TTL, get_or_compute
+
     min_v, cur_v = get_sync_bounds(db.session.connection())
     db.session.commit()
     user = get_api_user()
-    q_total = db.session.query(func.count(Joke.id)).filter(
-        Joke.review_status == "approved", Joke.is_quarantined.is_(False)
+    include_auth_only = bool(user)
+
+    def _load_total():
+        q_total = db.session.query(func.count(Joke.id)).filter(
+            Joke.review_status == "approved", Joke.is_quarantined.is_(False)
+        )
+        if not include_auth_only:
+            q_total = q_total.filter(Joke.joke_auth_users_only.is_(False))
+        return int(q_total.scalar() or 0)
+
+    total_jokes = get_or_compute(
+        ("sync_total_jokes", int(cur_v), include_auth_only),
+        SYNC_TOTAL_TTL,
+        _load_total,
     )
-    if not user:
-        q_total = q_total.filter(Joke.joke_auth_users_only.is_(False))
-    total_jokes = q_total.scalar() or 0
     return jsonify({
         "ok": True,
         "version": cur_v,
@@ -1472,66 +1483,33 @@ def block_user_api(user_id: int):
 
 @api_v1_bp.route("/leaderboard", methods=["GET"])
 def leaderboard_api():
+    from .public_cache import get_vote_leaderboards
+
     lb_range = (request.args.get("range") or "week").strip().lower()
     if lb_range not in ("24h", "week", "all"):
         lb_range = "week"
 
-    now = datetime.utcnow()
-    cutoff = None
-    if lb_range == "24h":
-        cutoff = now - timedelta(hours=24)
-    elif lb_range == "week":
-        cutoff = now - timedelta(days=7)
-
-    rep_q = (
-        db.session.query(
-            User.id,
-            User.username,
-            func.coalesce(func.sum(Vote.value), 0).label("rep_delta"),
-        )
-        .join(Joke, Joke.user_id == User.id)
-        .join(Vote, Vote.joke_id == Joke.id)
-    )
-    if cutoff:
-        rep_q = rep_q.filter(Vote.created_at >= cutoff)
-    rep_rows = (
-        rep_q.group_by(User.id, User.username)
-        .having(func.coalesce(func.sum(Vote.value), 0) != 0)
-        .order_by(func.sum(Vote.value).desc())
-        .limit(50)
-        .all()
-    )
-
-    up_q = (
-        db.session.query(User.id, User.username, func.count(Vote.id))
-        .join(Vote, Vote.user_id == User.id)
-        .filter(Vote.value > 0)
-    )
-    if cutoff:
-        up_q = up_q.filter(Vote.created_at >= cutoff)
-    up_rows = up_q.group_by(User.id, User.username).order_by(func.count(Vote.id).desc()).limit(50).all()
-
-    down_sum = func.sum(case((Vote.value == -1, 1), else_=0))
-    up_sum = func.sum(case((Vote.value > 0, 1), else_=0))
-    dn_q = db.session.query(User.id, User.username, down_sum, up_sum).join(Vote, Vote.user_id == User.id)
-    if cutoff:
-        dn_q = dn_q.filter(Vote.created_at >= cutoff)
-    dn_rows = (
-        dn_q.group_by(User.id, User.username)
-        .having(down_sum > 0)
-        .order_by(down_sum.desc())
-        .limit(50)
-        .all()
-    )
+    rep_rows, up_rows, dn_rows = get_vote_leaderboards(lb_range)
 
     return jsonify({
         "ok": True,
         "range": lb_range,
-        "reputation": [{"user_id": uid, "username": u, "score": int(s)} for uid, u, s in rep_rows],
-        "upvoters": [{"user_id": uid, "username": u, "count": int(c)} for uid, u, c in up_rows],
+        "reputation": [
+            {"user_id": r.user_id, "username": r.username, "score": int(r.rep_delta)}
+            for r in rep_rows
+        ],
+        "upvoters": [
+            {"user_id": r.user_id, "username": r.username, "count": int(r.upvote_count)}
+            for r in up_rows
+        ],
         "downvoters": [
-            {"user_id": uid, "username": u, "downvotes": int(d or 0), "upvotes": int(up or 0)}
-            for uid, u, d, up in dn_rows
+            {
+                "user_id": r.user_id,
+                "username": r.username,
+                "downvotes": int(r.downvote_count),
+                "upvotes": int(r.upvote_count),
+            }
+            for r in dn_rows
         ],
     })
 

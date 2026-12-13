@@ -123,6 +123,7 @@ def create_app():
     app.config.setdefault("CSRF_ENABLED", True)
     app.config["CSRF_MASK_TOKENS"] = True
     app.config["HTML_COMPRESSION_ENABLED"] = _env_bool("BFH_HTML_COMPRESSION", default=True)
+    app.config["PUBLIC_CACHE_ENABLED"] = _env_bool("BFH_PUBLIC_CACHE", default=True)
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     # Read env (support BOTH your old compose names and the new stack names)
     domain = _getenv("DOMAIN", "domain", default="").strip()
@@ -569,11 +570,13 @@ def create_app():
 
     @app.context_processor
     def inject_user_medals():
-        from .models import User, Joke, Vote
-        from sqlalchemy import func
+        from .public_cache import USER_MEDALS_TTL, get_or_compute
 
-        user_medals = {}
-        try:
+        def _compute_medals():
+            from .models import User, Joke, Vote
+            from sqlalchemy import func
+
+            medals = {}
             now = datetime.utcnow()
             day_ago = now - timedelta(days=1)
             week_ago = now - timedelta(days=7)
@@ -586,7 +589,7 @@ def create_app():
                     if not icon:
                         continue
                     tooltip = f"{period_label} – {place_label[rank]}"
-                    user_medals.setdefault(user_id, {})[period_key] = {
+                    medals.setdefault(user_id, {})[period_key] = {
                         "icon": icon,
                         "tooltip": tooltip,
                         "rank": rank,
@@ -621,8 +624,12 @@ def create_app():
                 .all()
             )
             add_medals(day_rows, "today", "Today")
+            return medals
+
+        try:
+            user_medals = get_or_compute(("user_medals",), USER_MEDALS_TTL, _compute_medals)
         except Exception:
-            pass
+            user_medals = {}
         return dict(user_medals=user_medals)
 
     @app.context_processor

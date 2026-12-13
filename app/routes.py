@@ -855,17 +855,43 @@ def joke_vote_tallies(joke_id: int) -> dict:
 
 def feed_24h_counts() -> dict:
     """Approved posts created in the last rolling 24 hours, by type."""
-    cutoff = datetime.utcnow() - timedelta(hours=24)
-    recent = approved_jokes_query().filter(Joke.created_at >= cutoff)
-    return {
-        "jokes": recent.filter_by(is_meme=False, is_clip=False).count(),
-        "memes": approved_jokes_query()
-        .filter(Joke.created_at >= cutoff, Joke.is_meme.is_(True))
-        .count(),
-        "clips": approved_jokes_query()
-        .filter(Joke.created_at >= cutoff, Joke.is_clip.is_(True))
-        .count(),
-    }
+    from .public_cache import FEED_24H_COUNTS_TTL, get_or_compute
+
+    include_auth_only = bool(getattr(current_user, "is_authenticated", False))
+
+    def _compute():
+        cutoff = datetime.utcnow() - timedelta(hours=24)
+        q = db.session.query(
+            func.coalesce(
+                func.sum(
+                    case(
+                        (and_(Joke.is_meme.is_(False), Joke.is_clip.is_(False)), 1),
+                        else_=0,
+                    )
+                ),
+                0,
+            ),
+            func.coalesce(func.sum(case((Joke.is_meme.is_(True), 1), else_=0)), 0),
+            func.coalesce(func.sum(case((Joke.is_clip.is_(True), 1), else_=0)), 0),
+        ).filter(
+            Joke.review_status == "approved",
+            Joke.is_quarantined.is_(False),
+            Joke.created_at >= cutoff,
+        )
+        if not include_auth_only:
+            q = q.filter(Joke.joke_auth_users_only.is_(False))
+        jokes_n, memes_n, clips_n = q.one()
+        return {
+            "jokes": int(jokes_n or 0),
+            "memes": int(memes_n or 0),
+            "clips": int(clips_n or 0),
+        }
+
+    return dict(
+        get_or_compute(
+            ("feed_24h_counts", include_auth_only), FEED_24H_COUNTS_TTL, _compute
+        )
+    )
 
 
 def render_feed(template_name: str, *, sort: str, **context):
@@ -2727,91 +2753,30 @@ def add_comment(joke_id):
 @main_bp.route("/wankerboard")
 @login_required
 def wankerboard():
+    from .public_cache import USER_COUNTS_TTL, get_or_compute, get_vote_leaderboards
+
     lb_range = request.args.get("range", "24h")  # '24h', 'week', 'all'
+    rep_leaderboard, upvote_leaderboard, downvote_leaderboard = get_vote_leaderboards(
+        lb_range
+    )
 
-    # Time filter
-    now = datetime.utcnow()
-    cutoff = None
-    if lb_range == "24h":
-        cutoff = now - timedelta(hours=24)
-    elif lb_range == "week":
-        cutoff = now - timedelta(days=7)
+    def _load_user_counts():
+        from .models import LoginAudit
 
-    # ------------------------------------------------------------
-    # 1) Reputation leaderboard (net reputation earned in period)
-    #    Rep is driven by Vote.value on the user's jokes
-    # ------------------------------------------------------------
-    rep_query = (
-        db.session.query(
-            User.username.label("username"),
-            func.coalesce(func.sum(Vote.value), 0).label("rep_delta"),
+        now = datetime.utcnow()
+        recent_login_users = db.session.query(LoginAudit.user_id).filter(
+            LoginAudit.success.is_(True),
+            LoginAudit.created_at >= now - timedelta(days=30),
+            LoginAudit.created_at <= now,
         )
-        .join(Joke, Joke.user_id == User.id)  # user is the joke author
-        .join(Vote, Vote.joke_id == Joke.id)  # votes on their jokes
-    )
-    if cutoff:
-        rep_query = rep_query.filter(Vote.created_at >= cutoff)
-
-    rep_leaderboard = (
-        rep_query.group_by(User.id, User.username)
-        .having(func.coalesce(func.sum(Vote.value), 0) != 0)
-        .order_by(func.sum(Vote.value).desc())
-        .limit(50)
-        .all()
-    )
-
-    # ------------------------------------------------------------
-    # 2) Upvote leaderboard (upvotes CAST by user in period)
-    # ------------------------------------------------------------
-    upvote_query = (
-        db.session.query(
-            User.username.label("username"),
-            func.count(Vote.id).label("upvote_count"),
+        return (
+            User.query.count(),
+            User.query.filter(User.id.in_(recent_login_users)).count(),
         )
-        .join(Vote, Vote.user_id == User.id)
-        .filter(Vote.value > 0)  # +1 or +2 upvotes
+
+    total_user_count, recent_login_user_count = get_or_compute(
+        ("wankerboard_user_counts",), USER_COUNTS_TTL, _load_user_counts
     )
-    if cutoff:
-        upvote_query = upvote_query.filter(Vote.created_at >= cutoff)
-
-    upvote_leaderboard = (
-        upvote_query.group_by(User.id, User.username)
-        .order_by(func.count(Vote.id).desc())
-        .limit(50)
-        .all()
-    )
-
-    # ------------------------------------------------------------
-    # 3) Downvote leaderboard (downvotes CAST + upvotes CAST balance)
-    # ------------------------------------------------------------
-    downvote_sum = func.sum(case((Vote.value == -1, 1), else_=0))
-    upvote_sum = func.sum(case((Vote.value > 0, 1), else_=0))
-
-    downvote_query = db.session.query(
-        User.username.label("username"),
-        downvote_sum.label("downvote_count"),
-        upvote_sum.label("upvote_count"),
-    ).join(Vote, Vote.user_id == User.id)
-    if cutoff:
-        downvote_query = downvote_query.filter(Vote.created_at >= cutoff)
-
-    downvote_leaderboard = (
-        downvote_query.group_by(User.id, User.username)
-        .having(downvote_sum > 0)
-        .order_by(downvote_sum.desc())
-        .limit(50)
-        .all()
-    )
-
-    from .models import LoginAudit
-
-    recent_login_users = db.session.query(LoginAudit.user_id).filter(
-        LoginAudit.success.is_(True),
-        LoginAudit.created_at >= now - timedelta(days=30),
-        LoginAudit.created_at <= now,
-    )
-    total_user_count = User.query.count()
-    recent_login_user_count = User.query.filter(User.id.in_(recent_login_users)).count()
 
     return render_template(
         "wankerboard.html",  # you can rename the file later if you want
