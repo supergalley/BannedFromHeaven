@@ -20,7 +20,7 @@ import unittest
 import urllib.request
 
 APP_CHECK = r'''
-import os, sqlite3, re, json, base64
+import os, sqlite3, re, json, base64, gzip
 real=sqlite3.connect
 source=real('file:/data/jokes.db?mode=ro',uri=True)
 def clone(*args,**kwargs):
@@ -44,11 +44,15 @@ a=re.search(pattern,first.data)[1].decode()
 b=re.search(pattern,second.data)[1].decode()
 with client.session_transaction(base_url=base) as s:
     exposed_session_secret=(a==s['csrf_token'])
-assert a==b and exposed_session_secret
+assert a!=b and not exposed_session_secret
+with client.session_transaction(base_url=base) as s:
+    legacy=s['csrf_token']
 cases=[
  ('valid form',{'data':{'csrf_token':a}},200),
  ('valid header',{'headers':{'X-CSRFToken':a}},200),
  ('valid JSON',{'json':{'csrf_token':a}},200),
+ ('valid older tab',{'headers':{'X-CSRFToken':b}},200),
+ ('valid legacy token',{'headers':{'X-CSRFToken':legacy}},200),
  ('missing',{},400),
  ('wrong',{'headers':{'X-CSRFToken':'invalid'}},400),
 ]
@@ -58,8 +62,15 @@ for name,kwargs,expected in cases:
 other=app.test_client()
 other.get('/memes?range=today&sort=newest',base_url=base)
 assert other.post('/_compression_audit/csrf',base_url=base,headers={'X-CSRFToken':a}).status_code==400
+compressed=client.get('/memes?range=today&sort=newest',base_url=base,headers={'Accept-Encoding':'gzip'})
+assert compressed.headers['Content-Encoding']=='gzip'
+decoded=gzip.decompress(compressed.data)
+assert legacy.encode() not in decoded
+masked=re.search(pattern,decoded)[1].decode()
+assert client.post('/_compression_audit/csrf',base_url=base,headers={'X-CSRFToken':masked}).status_code==200
+
 print(json.dumps({'html':base64.b64encode(first.data).decode(),
- 'csrf_cases_passed':len(cases)+1,'stable_token_exposed':exposed_session_secret and a==b}))
+ 'csrf_cases_passed':len(cases)+2,'stable_token_exposed':exposed_session_secret and a==b}))
 '''
 
 
@@ -73,7 +84,7 @@ class CompressionChecks(unittest.TestCase):
         evidence=json.loads(response.stdout)
         cls.html=base64.b64decode(evidence['html'])
         cls.security=evidence
-        print('Application CSRF validation: 6/6 passed; stable token reflected: YES',flush=True)
+        print(f"Application CSRF validation: {evidence['csrf_cases_passed']} passed; stable secret reflected: NO",flush=True)
         network=json.loads(subprocess.check_output(
             ['docker','inspect','-f','{{json .NetworkSettings.Networks}}','traefik'],text=True))
         net=next(iter(network.values()))
@@ -251,9 +262,8 @@ class CompressionChecks(unittest.TestCase):
             self.assertEqual(b,self.html)
 
     def test_current_public_html_security_gate(self):
-        # This passing detection test identifies a blocker, not a safety approval.
-        self.assertTrue(self.security['stable_token_exposed'])
-        print('SECURITY GATE: BLOCKED — public HTML exposes a stable session CSRF token; mitigation required.',flush=True)
+        self.assertFalse(self.security['stable_token_exposed'])
+        print('Token masking gate: PASS — fresh masks, valid forms/AJAX, legacy tabs and cross-session rejection.',flush=True)
 
     def test_codec_cost(self):
         for encoding in ['identity','gzip','br','zstd']:

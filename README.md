@@ -260,3 +260,35 @@ acknowledged and cleared on arrival. The shared page bootstrap recovers it after
 a cold start at the homepage or a sign-in redirect; it does not cache page content.
 Run `node tests/check_push_sw.cjs` for background/cold-start, failed-client, native
 link and destination-validation regressions.
+
+## Public HTML compression and CSRF masking
+
+The site-wide session CSRF secret stays unchanged, but templates receive a fresh
+`m1.` masked token on every render. Form, JSON and AJAX validation accepts these
+masks and legacy raw tokens, so existing tabs remain usable. Masking does not
+replace validation. Recovery, arcade and push tokens keep their existing dedicated
+validators; those pages and endpoints are excluded from this HTML compression.
+
+`app/html_compression.py` enables gzip for successful, non-streaming GET/HEAD HTML
+from the jokes/memes/clips feeds, search, and approved public joke details. Auth-only,
+pending and quarantined joke details do not qualify. Account, inbox, authentication,
+admin, moderation, games, API, static and media routes are excluded. Small responses,
+already encoded content and `no-transform` responses are left alone. Gzip includes
+random-length header padding; masks provide the primary protection for the site-wide
+CSRF token. Responses preserve `Vary: Cookie`, add `Accept-Encoding`, are marked
+private, and discard identity-byte validators when encoded. No shared page cache is
+introduced. Traefik needs no compression middleware and skips already encoded
+responses if one is added later.
+
+Compression defaults on. To turn it off without invalidating masked tokens, set
+`BFH_HTML_COMPRESSION=false` in the deployment's ignored `.env` and recreate only
+the web service with `docker compose up -d --no-deps bannedfromheaven`. Keep the
+mask decoder installed; do not roll back CSRF validation just to disable gzip.
+The configured masking-off fallback also disables HTML compression automatically.
+No database migration or session reset is needed.
+
+Run `tests/test_html_compression.py` with a disposable `/tmp/` database for token,
+policy and application integration tests. `python3 tests/check_html_compression.py`
+is an opt-in host-side test: it uses an in-memory database snapshot and a temporary
+Traefik process on unpublished private ports, without changing production routing.
+Its HTTPS fixture uses a temporary default certificate; production TLS is unchanged.

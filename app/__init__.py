@@ -118,6 +118,8 @@ def create_app():
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["REMEMBER_COOKIE_SAMESITE"] = "Lax"
     app.config.setdefault("CSRF_ENABLED", True)
+    app.config["CSRF_MASK_TOKENS"] = True
+    app.config["HTML_COMPRESSION_ENABLED"] = _env_bool("BFH_HTML_COMPRESSION", default=True)
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     # Read env (support BOTH your old compose names and the new stack names)
     domain = _getenv("DOMAIN", "domain", default="").strip()
@@ -381,7 +383,8 @@ def create_app():
             session["csrf_token"] = tok
         if current_user.is_authenticated and not session.permanent:
             session.permanent = True
-        return tok
+        from .csrf_tokens import mask_token
+        return mask_token(tok) if app.config.get("CSRF_MASK_TOKENS", True) else tok
 
     @app.context_processor
     def inject_csrf_token():
@@ -427,9 +430,8 @@ def create_app():
             if isinstance(body_json, dict):
                 provided = str(body_json.get("csrf_token") or "")
 
-        if not expected or not provided or not secrets.compare_digest(
-            str(expected).encode("utf-8"), str(provided).encode("utf-8")
-        ):
+        from .csrf_tokens import valid_token
+        if not valid_token(expected, provided):
             wants_json = (
                 request.is_json
                 or path.startswith("/api/")
@@ -737,6 +739,9 @@ def create_app():
             flash(f"Your account is banned until {current_user.ban_until}.", "danger")
             return redirect(url_for("main.index"))
         return
+
+    from .html_compression import compress_public_html
+    app.after_request(compress_public_html)
 
     return app
 

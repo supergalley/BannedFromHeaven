@@ -8,6 +8,7 @@ services:
       - "1000:8000"
     environment:
       ACTIVESITE: "${ACTIVESITE:-1}"
+      BFH_HTML_COMPRESSION: "${BFH_HTML_COMPRESSION:-true}"
       DOMAIN: "${DOMAIN}"
       CLIPS: "${CLIPS}"
       force_snow: "false"

@@ -1555,6 +1555,13 @@ def joke_detail(joke_id):
             if joke.review_status == "rejected":
                 abort(410)
             abort(404)
+    # A public URL may also show an auth-only, pending or quarantined post to
+    # privileged viewers. Only approved, fully public detail HTML can be compressed.
+    from flask import g
+    g.compressible_public_joke = (
+        joke.review_status == "approved" and not joke.is_quarantined
+        and not joke.joke_auth_users_only
+    )
     comments = (
         Comment.query.filter_by(joke_id=joke.id)
         .order_by(desc(Comment.created_at))
