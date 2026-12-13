@@ -54,5 +54,7 @@ app/message_images/
 # Required arcade artwork supplied for Spunk Invaders
 !app/static/Embryo.png
 !app/static/Spaceship.png
+!app/static/arcade/hell-serpent-food.png
+!app/static/arcade/flappy-turd-sprite.png
 
 !app/static/arcade/hammer-characters.png

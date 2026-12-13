@@ -1,8 +1,9 @@
 # app/__init__.py
 import os
+import secrets
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
-from flask import Flask, request, redirect, url_for, flash
+from flask import Flask, request, redirect, url_for, flash, session, jsonify, abort
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, current_user
 from urllib.parse import urlsplit, urlunsplit
@@ -114,6 +115,9 @@ def create_app():
     app.config["REMEMBER_COOKIE_SECURE"] = True
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["REMEMBER_COOKIE_HTTPONLY"] = True
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    app.config["REMEMBER_COOKIE_SAMESITE"] = "Lax"
+    app.config.setdefault("CSRF_ENABLED", True)
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     # Read env (support BOTH your old compose names and the new stack names)
     domain = _getenv("DOMAIN", "domain", default="").strip()
@@ -170,7 +174,14 @@ def create_app():
     app.config["UPLOAD_FOLDER"] = images
     app.config["CLIPS_FOLDER"] = clips
     app.config["CLIP_THUMBS_FOLDER"] = thumbs
+    app.config["QUARANTINE_FOLDER"] = _getenv(
+        "QUARANTINE_DIR", default="/jokes/data/quarantine"
+    ).rstrip("/")
     app.config["DOMAIN"] = domain
+    # Site 1 is the VPS primary.  Site 2 is the x4 failover and publishes its
+    # own media/upload hosts.  Invalid or absent values deliberately mean 1.
+    active_site = "2" if _getenv("ACTIVESITE", default="1").strip() == "2" else "1"
+    app.config["ACTIVESITE"] = active_site
     # ---- PUBLIC ASSET HOSTS ----
     # We will serve *all public media* from ONE base:
     #   - clips:        {ASSET_BASE}/clips/<file>
@@ -181,6 +192,9 @@ def create_app():
     # Preferred: MEDIA_BASE (full URL) or MEDIA_DOMAIN (hostname)
     media_base_raw = _getenv("MEDIA_BASE", default="").strip()
     media_domain = _getenv("MEDIA_DOMAIN", "MEDIA_HOST", default="").strip()
+    if active_site == "2":
+        media_base_raw = ""
+        media_domain = f"media2.{domain}" if domain else "media2.bannedfromheaven.com"
     asset_base = ""
     if media_base_raw:
         asset_base = _normalize_base(media_base_raw)
@@ -197,6 +211,9 @@ def create_app():
     # KEEP upload_base for your future upload endpoint idea (NOT used for <img>/<video> URLs)
     upload_base_raw = _getenv("UPLOAD_BASE", default="").strip()
     upload_domain = _getenv("UPLOAD_DOMAIN", "UPLOAD_HOST", default="").strip()
+    if active_site == "2":
+        upload_base_raw = ""
+        upload_domain = f"upload2.{domain}" if domain else "upload2.bannedfromheaven.com"
     upload_base = ""
     if upload_base_raw:
         upload_base = _normalize_base(upload_base_raw)
@@ -226,6 +243,11 @@ def create_app():
     os.makedirs(app.config["CLIPS_FOLDER"], exist_ok=True)
     os.makedirs(app.config["CLIP_THUMBS_FOLDER"], exist_ok=True)
     os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+    for qsub in ("uploads", "clips", "clip_thumbs"):
+        try:
+            os.makedirs(os.path.join(app.config["QUARANTINE_FOLDER"], qsub), exist_ok=True)
+        except OSError:
+            pass
     # Remember me
     app.config["REMEMBER_COOKIE_DURATION"] = timedelta(days=365)
     app.config["REMEMBER_COOKIE_REFRESH_EACH_REQUEST"] = True
@@ -251,6 +273,12 @@ def create_app():
                     (event_key,user_id,kind,source_id,title,body,url,created_at)
                     SELECT 'joke-ten:' || id,user_id,'milestone',id,'','','',CURRENT_TIMESTAMP
                     FROM jokes WHERE score >= 10""")
+        except Exception:
+            db.session.rollback()
+        try:
+            from .sync_events import ensure_baseline
+            with db.engine.begin() as conn:
+                ensure_baseline(conn)
         except Exception:
             db.session.rollback()
         try:
@@ -332,8 +360,86 @@ def create_app():
                             f"ALTER TABLE {table_name} "
                             "ADD COLUMN subcategory_id INTEGER"
                         )
+                jcols = {
+                    row[1]
+                    for row in conn.exec_driver_sql(
+                        "PRAGMA table_info(jokes)"
+                    ).fetchall()
+                }
+                if jcols and "JokeAuthUsersOnly" not in jcols:
+                    conn.exec_driver_sql(
+                        "ALTER TABLE jokes "
+                        "ADD COLUMN JokeAuthUsersOnly INTEGER NOT NULL DEFAULT 0"
+                    )
         except Exception:
             db.session.rollback()
+    # Site-wide CSRF token management and enforcement
+    def _get_csrf_token() -> str:
+        tok = session.get("csrf_token")
+        if not tok:
+            tok = secrets.token_urlsafe(32)
+            session["csrf_token"] = tok
+        if current_user.is_authenticated and not session.permanent:
+            session.permanent = True
+        return tok
+
+    @app.context_processor
+    def inject_csrf_token():
+        return dict(csrf_token=_get_csrf_token())
+
+    _CSRF_EXEMPT_PATHS = frozenset(
+        {
+            "/api/uploads/finalize",
+            "/api/uploads/verify-token",
+            "/api/internal/dupe-pairs",
+            "/hooks/tusd",
+            "/api/v1/auth/login",
+        }
+    )
+
+    @app.before_request
+    def enforce_csrf():
+        if not app.config.get("CSRF_ENABLED", True):
+            return
+        if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+            return
+        path = request.path or ""
+        if path in _CSRF_EXEMPT_PATHS:
+            return
+        # Mobile REST API using Bearer tokens is stateless (not cookie-authenticated)
+        auth_hdr = request.headers.get("Authorization") or ""
+        if path.startswith("/api/v1/") and auth_hdr.lower().startswith("bearer "):
+            return
+        # Routes that enforce their own dedicated CSRF token (auth recovery & arcade)
+        ep = request.endpoint or ""
+        if ep in ("auth.forgot_password", "auth.reset_password") or ep.startswith("games."):
+            return
+
+        expected = session.get("csrf_token") or ""
+        provided = (
+            request.headers.get("X-CSRFToken")
+            or request.headers.get("X-CSRF-Token")
+            or request.form.get("csrf_token")
+            or ""
+        )
+        if not provided and request.is_json:
+            body_json = request.get_json(silent=True)
+            if isinstance(body_json, dict):
+                provided = str(body_json.get("csrf_token") or "")
+
+        if not expected or not provided or not secrets.compare_digest(
+            str(expected).encode("utf-8"), str(provided).encode("utf-8")
+        ):
+            wants_json = (
+                request.is_json
+                or path.startswith("/api/")
+                or request.headers.get("X-Requested-With") == "XMLHttpRequest"
+                or request.accept_mimetypes.best == "application/json"
+            )
+            if wants_json:
+                return jsonify({"ok": False, "error": "Invalid or missing CSRF token. Refresh the page and try again."}), 400
+            flash("Your session expired or the security token was invalid. Please try again.", "warning")
+            abort(400)
     # Inject unread DM count
 
     @app.context_processor
@@ -531,6 +637,9 @@ def create_app():
     from .push import push_bp
     app.register_blueprint(push_bp)
     from . import push_events  # Register transactional outbox listeners once.
+    from .api_v1 import api_v1_bp
+    app.register_blueprint(api_v1_bp)
+    from . import sync_events  # Register Vxxxxxxxxx joke sync version listeners.
 
     @app.before_request
     def ensure_push_dispatcher():
@@ -622,7 +731,7 @@ def create_app():
             return
         if ep.startswith("admin."):
             return
-        if ep.startswith("auth.") or ep.startswith("push."):
+        if ep.startswith("auth.") or ep.startswith("push.") or ep.startswith("api_v1."):
             return
         if request.method in ("POST", "PUT", "DELETE", "PATCH"):
             flash(f"Your account is banned until {current_user.ban_until}.", "danger")

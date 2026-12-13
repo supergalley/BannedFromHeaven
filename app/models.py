@@ -391,6 +391,9 @@ class Joke(db.Model):
     quarantined_at = db.Column(db.DateTime, nullable=True)
     quarantined_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
     quarantine_locked = db.Column(db.Boolean, default=False, nullable=False)
+    joke_auth_users_only = db.Column(
+        "JokeAuthUsersOnly", db.Boolean, default=False, nullable=False, index=True
+    )
     review_status = db.Column(db.String(20), default="approved", nullable=False, index=True)
     reviewed_at = db.Column(db.DateTime, nullable=True)
     reviewed_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
@@ -1227,3 +1230,48 @@ class PushDelivery(db.Model):
     due_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
     lease_until = db.Column(db.DateTime, nullable=True)
     completed_at = db.Column(db.DateTime, nullable=True, index=True)
+
+
+class JokeSyncEvent(db.Model):
+    """Monotonic version log for native mobile offline DB sync (Vxxxxxxxxx)."""
+    __tablename__ = "joke_sync_events"
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    version = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    joke_id = db.Column(db.Integer, nullable=True, index=True)
+    # baseline | upsert | delete
+    action = db.Column(db.String(16), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+
+class ApiToken(db.Model):
+    """Bearer tokens for native mobile app authentication."""
+    __tablename__ = "api_tokens"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    device_name = db.Column(db.String(120), nullable=True)
+    platform = db.Column(db.String(32), nullable=False, default="ios")
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    last_used_at = db.Column(db.DateTime, nullable=True)
+    expires_at = db.Column(db.DateTime, nullable=False, index=True)
+    revoked_at = db.Column(db.DateTime, nullable=True)
+
+    user = db.relationship("User", foreign_keys=[user_id])
+
+
+class JokeReport(db.Model):
+    """User-submitted content reports (UGC safety / moderation)."""
+    __tablename__ = "joke_reports"
+
+    id = db.Column(db.Integer, primary_key=True)
+    joke_id = db.Column(db.Integer, db.ForeignKey("jokes.id", ondelete="CASCADE"), nullable=False, index=True)
+    reporter_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    reason = db.Column(db.String(80), nullable=False)
+    details = db.Column(db.Text, nullable=True)
+    status = db.Column(db.String(20), nullable=False, default="open", index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+    joke = db.relationship("Joke", foreign_keys=[joke_id])
+    reporter = db.relationship("User", foreign_keys=[reporter_id])

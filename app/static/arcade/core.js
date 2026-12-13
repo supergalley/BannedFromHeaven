@@ -25,22 +25,32 @@
   function create(game,seed) {
     const s={game,frame:0,score:0,ended:false,reason:'',rng:seed>>>0};
     if(game==='hammer-time')hammer.create(s);
-    else if(game==='flappy-devil')Object.assign(s,{y:30000,vy:0,started:false,flight:0,pipes:[],last_input:0});
+    else if(game==='flappy-devil')Object.assign(s,{y:30000,vy:0,started:false,flight:0,pipes:[],last_input:0,gelShots:[],gelSplats:[]});
     else if(game==='spunk-invaders')Object.assign(s,{x:24000,lives:3,wave:1,direction:1,eggs:eggs(),shots:[],bombs:[],effects:[],next_shot:0,next_bomb:30,invulnerable_until:0});
     else if(game==='hell-serpent') {Object.assign(s,{body:[[12,14],[11,14],[10,14],[9,14]],direction:1,wanted:1,countdown:5,apples:0,food:null});placeFood(s);}
     else throw new Error('Unknown game');
     return s;
   }
   function flappy(s,input) {
-    if((input&1)&&!(s.last_input&1)){s.started=true;s.vy=-750;}
+    if((input&1)&&!(s.last_input&1)){s.started=true;s.vy=-750;s.gelShots.push({x:13000,y:s.y-600,vx:1000,vy:-1000});}
     s.last_input=input;
     if(!s.started)return;
     s.vy+=75;s.y+=s.vy;
     if(s.flight%88===0)s.pipes.push({x:52000,center:16000+randomNumber(s)%27001,passed:false});
     s.flight++;
+    for(const splat of s.gelSplats)splat.x-=260;
+    s.gelSplats=s.gelSplats.filter(splat=>splat.x>-9000);
+    const shots=[];
+    for(const shot of s.gelShots){
+      shot.x+=shot.vx;shot.y+=shot.vy;shot.vy+=85;
+      const hit=s.pipes.find(p=>shot.x>=p.x&&shot.x<=p.x+6800&&(shot.y<p.center-9000||shot.y>p.center+9000));
+      if(hit){s.gelSplats.push({x:hit.x,y:shot.y,size:9,at:s.frame});}
+      else if(shot.x<56000&&shot.y>-3000&&shot.y<63000)shots.push(shot);
+    }
+    s.gelShots=shots;s.gelSplats=s.gelSplats.slice(-60);
     for(const p of s.pipes){
       p.x-=260;
-      if(p.x<12600&&p.x+6800>9800&&(s.y-1400<p.center-9000||s.y+1400>p.center+9000)){s.ended=true;s.reason='crash';}
+      if(p.x<12600&&p.x+6800>9800&&(s.y-1400<p.center-9000||s.y+1400>p.center+9000)){s.gelSplats.push({x:p.x,y:s.y,size:22,at:s.frame,material:'turd'});s.gelSplats=s.gelSplats.slice(-60);s.ended=true;s.reason='crash';}
     }
     if(s.y<=1400||s.y>=58600){s.ended=true;s.reason='crash';}
     if(!s.ended)for(const p of s.pipes)if(!p.passed&&p.x+6800<11200){p.passed=true;s.score++;}

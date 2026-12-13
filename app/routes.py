@@ -307,17 +307,12 @@ def process_meme_image(file_storage):
     if not file_storage or file_storage.filename == "":
         raise ValueError("Please upload an image for a meme.")
 
-    original_name = secure_filename(file_storage.filename)
-    ext = os.path.splitext(original_name)[1].lower()
+    from .media_validation import MAX_IMAGE_BYTES, sanitize_animated_gif, scan_image_bytes
 
-    try:
-        img = Image.open(file_storage.stream)
-        is_gif = img.format == "GIF"
-        is_animated = (
-            bool(getattr(img, "is_animated", False)) and getattr(img, "n_frames", 1) > 1
-        )
-    except Exception:
-        raise ValueError("Uploaded file is not a valid image.")
+    file_storage.stream.seek(0)
+    raw = file_storage.stream.read(MAX_IMAGE_BYTES + 1)
+    fmt, is_animated = scan_image_bytes(raw)
+    is_gif = fmt == "GIF"
 
     upload_folder = current_app.config["UPLOAD_FOLDER"]
     os.makedirs(upload_folder, exist_ok=True)
@@ -327,39 +322,31 @@ def process_meme_image(file_storage):
     rand_two_digits = f"{secrets.randbelow(100):02d}"
 
     # -------------------------
-    # Animated GIF: store AS-IS
+    # Animated GIF: re-encode via Pillow to strip polyglot/comment payloads
     # -------------------------
     if is_gif and is_animated:
+        clean_gif = sanitize_animated_gif(raw)
         filename = f"{base} {rand_two_digits}.gif"
         final_path = os.path.join(upload_folder, filename)
-
-        # Read original bytes safely
-        file_storage.stream.seek(0)
-        data = file_storage.stream.read()
-
-        # Hard size cap (2.2mb)
-        if len(data) > 4400 * 2040:
-            raise ValueError("Animated GIF must be under 2.2mb. Upload a smaller one.")
-
         with open(final_path, "wb") as f:
-            f.write(data)
-
+            f.write(clean_gif)
         return filename
 
     # -------------------------
-    # Static GIF: convert to JPG
+    # Static GIF / JPEG / PNG / WebP: re-encode to clean JPEG (strips EXIF)
     # -------------------------
-    if is_gif and not is_animated:
+    with Image.open(BytesIO(raw)) as img:
         img = ImageOps.exif_transpose(img)
         img = img.convert("RGB")
+        img.thumbnail((1024, 1024))
+
         filename = f"{base} {rand_two_digits}.jpg"
         final_path = os.path.join(upload_folder, filename)
 
-        img.thumbnail((1024, 1024))
         target_size = 200 * 1024
         quality = 85
-
         last = None
+
         while quality >= 40:
             buf = BytesIO()
             img.save(buf, format="JPEG", optimize=True, quality=quality)
@@ -370,33 +357,6 @@ def process_meme_image(file_storage):
 
         with open(final_path, "wb") as f:
             f.write(last.getvalue())
-
-        return filename
-
-    # -------------------------
-    # Non-GIF: your existing JPG workflow
-    # -------------------------
-    img = img.convert("RGB")
-    img = ImageOps.exif_transpose(img)
-    img.thumbnail((1024, 1024))
-
-    filename = f"{base} {rand_two_digits}.jpg"
-    final_path = os.path.join(upload_folder, filename)
-
-    target_size = 200 * 1024
-    quality = 85
-    last = None
-
-    while quality >= 40:
-        buf = BytesIO()
-        img.save(buf, format="JPEG", optimize=True, quality=quality)
-        last = buf
-        if buf.tell() <= target_size:
-            break
-        quality -= 5
-
-    with open(final_path, "wb") as f:
-        f.write(last.getvalue())
 
     return filename
 
@@ -418,6 +378,17 @@ def process_clip_video(file_storage, max_seconds=None, max_mb=None):
     temp_in = os.path.join("/data", f"upload_{secrets.token_hex(8)}{ext}")
     file_storage.save(temp_in)
 
+    # Validate magic bytes & container/streams via ffprobe before invoking ffmpeg
+    try:
+        from .media_validation import scan_video_file
+        scan_video_file(temp_in, max_mb=max_mb)
+    except ValueError:
+        try:
+            os.remove(temp_in)
+        except OSError:
+            pass
+        raise
+
     # Output filenames
     out_name = f"clip_{secrets.token_hex(12)}.mp4"
     thumb_name = f"clip_{secrets.token_hex(12)}.jpg"
@@ -431,12 +402,16 @@ def process_clip_video(file_storage, max_seconds=None, max_mb=None):
     audio_bps = 128_000
     video_bps = max(300_000, target_total_bps - audio_bps)  # keep sane minimum
 
-    # Encode to MP4 (H.264 + AAC), capped duration, scaled down if huge
+    # Encode to MP4 (H.264 + AAC), capped duration, scaled down if huge, metadata stripped
     cmd = [
         "ffmpeg",
         "-y",
+        "-protocol_whitelist",
+        "file,pipe",
         "-i",
         temp_in,
+        "-map_metadata",
+        "-1",
         "-t",
         str(max_seconds),
         "-vf",
@@ -461,19 +436,22 @@ def process_clip_video(file_storage, max_seconds=None, max_mb=None):
     ]
 
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, check=True)
-    except subprocess.CalledProcessError as e:
+        r = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=180)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
         # Clean up temp input
         try:
             os.remove(temp_in)
-        except:
+        except Exception:
             pass
-        raise ValueError(f"Video processing failed: {e.stderr[-400:]}")
+        err_msg = e.stderr[-400:] if getattr(e, "stderr", None) else "Video encoding timed out."
+        raise ValueError(f"Video processing failed: {err_msg}")
 
     # Generate thumbnail at 1s
     thumb_cmd = [
         "ffmpeg",
         "-y",
+        "-protocol_whitelist",
+        "file,pipe",
         "-ss",
         "00:00:01",
         "-i",
@@ -485,8 +463,8 @@ def process_clip_video(file_storage, max_seconds=None, max_mb=None):
         thumb_path,
     ]
     try:
-        subprocess.run(thumb_cmd, capture_output=True, text=True, check=True)
-    except subprocess.CalledProcessError:
+        subprocess.run(thumb_cmd, capture_output=True, text=True, check=True, timeout=30)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
         thumb_name = None  # not fatal
 
     # Final size check (hard fail if still too big)
@@ -630,8 +608,13 @@ def moderator_required(view):
 
     return wrapped
 
-def approved_jokes_query():
-    return Joke.query.filter_by(review_status="approved", is_quarantined=False)
+def approved_jokes_query(include_auth_only: bool | None = None):
+    q = Joke.query.filter_by(review_status="approved", is_quarantined=False)
+    if include_auth_only is None:
+        include_auth_only = bool(getattr(current_user, "is_authenticated", False))
+    if not include_auth_only:
+        q = q.filter(Joke.joke_auth_users_only.is_(False))
+    return q
 
 def choose_best_time_range(base_query, min_results: int = 10):
     """
@@ -761,13 +744,13 @@ FEED_MAX_SHOW = 2000  # hard cap so "More..." can't pull the whole DB by acciden
 
 def resolve_feed_sort() -> str:
     """
-    Prefer ?sort=…, else long-lived feed_sort cookie, default 'best'.
+    Prefer ?sort=…, else long-lived feed_sort cookie, default 'newest'.
     """
     sort = (request.args.get("sort") or "").strip().lower()
     if sort not in VALID_FEED_SORTS:
         sort = (request.cookies.get(FEED_SORT_COOKIE) or "").strip().lower()
     if sort not in VALID_FEED_SORTS:
-        sort = "best"
+        sort = "newest"
     return sort
 
 
@@ -973,8 +956,20 @@ def delete_joke(joke_id):
         p.reviewed_at = datetime.utcnow()
 
     deleted_id = joke.id
+    media_snap = (joke.id, joke.image_filename, joke.video_filename, joke.video_thumb)
     db.session.delete(joke)
     db.session.commit()
+
+    from types import SimpleNamespace
+    from .media_storage import delete_joke_media
+    delete_joke_media(
+        SimpleNamespace(
+            id=media_snap[0],
+            image_filename=media_snap[1],
+            video_filename=media_snap[2],
+            video_thumb=media_snap[3],
+        )
+    )
 
     try:
         from .embed_outbox import enqueue_joke_delete
@@ -1037,6 +1032,9 @@ def edit_joke(joke_id):
             request.form.get("salute_to", ""),
             actor_username=current_user.username,
         )
+
+        if current_user.is_admin or getattr(current_user, "is_moderator", False):
+            joke.joke_auth_users_only = bool(request.form.get("joke_auth_users_only"))
 
         if new_image_filename:
             joke.image_filename = new_image_filename
@@ -1510,14 +1508,6 @@ def search():
     )
 
 
-@main_bp.route("/sitecode.zip")
-def sitecode_zip():
-    # current_app.root_path is typically /app/app inside the container
-    return send_from_directory(
-        directory=current_app.root_path, path="sitecode.zip", as_attachment=True
-    )
-
-
 @main_bp.route("/jokes/<int:joke_id>")
 def joke_detail(joke_id):
     joke = Joke.query.get(joke_id)
@@ -1535,6 +1525,7 @@ def joke_detail(joke_id):
                     target_joke
                     and target_joke.review_status == "approved"
                     and not target_joke.is_quarantined
+                    and (current_user.is_authenticated or not target_joke.joke_auth_users_only)
                 ):
                     return redirect(
                         url_for("main.joke_detail", joke_id=target_joke.id),
@@ -1551,6 +1542,9 @@ def joke_detail(joke_id):
 
     from .quarantine import require_quarantine_access
     require_quarantine_access(joke)
+
+    if joke.joke_auth_users_only and not current_user.is_authenticated:
+        abort(404)
 
     if joke.review_status != "approved":
         if not current_user.is_authenticated or not (
@@ -1763,11 +1757,17 @@ def edit_profile():
 
         file = request.files.get("profile_picture")
         if file and file.filename:
-            from werkzeug.utils import secure_filename
+            try:
+                from .media_validation import sanitize_profile_picture
+                clean_bytes = sanitize_profile_picture(file)
+            except ValueError as exc:
+                flash(str(exc), "danger")
+                return render_template("edit_profile.html", user=current_user), 400
 
-            filename = secure_filename(f"{current_user.id}_pfp_{file.filename}")
+            filename = f"{current_user.id}_pfp_{secrets.token_hex(8)}.jpg"
             upload_path = os.path.join(current_app.config["UPLOAD_FOLDER"], filename)
-            file.save(upload_path)
+            with open(upload_path, "wb") as f_out:
+                f_out.write(clean_bytes)
             p.profile_picture = filename
 
         db.session.commit()
@@ -1780,6 +1780,8 @@ def edit_profile():
 @main_bp.route("/api/uploads/sign", methods=["POST"])
 @login_required
 def uploads_sign():
+    if current_user.is_banned():
+        return jsonify({"ok": False, "error": "Banned accounts cannot upload media."}), 403
     data = request.get_json(silent=True) or {}
     joke_type = (data.get("joke_type") or "").strip().lower()
     if joke_type not in ("meme", "clip"):
@@ -1787,6 +1789,54 @@ def uploads_sign():
 
     token = _uploads_serializer().dumps({"uid": current_user.id, "jt": joke_type})
     return jsonify({"ok": True, "token": token})
+
+
+@main_bp.route("/api/uploads/verify-token", methods=["POST"])
+def uploads_verify_token():
+    """Internal endpoint called by upload_worker during tusd pre-create and post-finish."""
+    _require_uploads_secret()
+
+    data = request.get_json(silent=True) or {}
+    token = (data.get("token") or "").strip()
+    expected_jt = (data.get("joke_type") or "").strip().lower()
+    allow_longer_age = bool(data.get("allow_longer_age"))
+
+    if not token:
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    if expected_jt not in ("meme", "clip"):
+        return jsonify({"ok": False, "error": "Invalid upload type."}), 400
+
+    max_age = 1800 if allow_longer_age else 900
+    try:
+        payload = _uploads_serializer().loads(token, max_age=max_age)
+    except SignatureExpired:
+        return jsonify({"ok": False, "error": "Upload token expired. Refresh and try again."}), 401
+    except BadSignature:
+        return jsonify({"ok": False, "error": "Invalid upload token."}), 401
+
+    token_jt = (payload.get("jt") or "").strip().lower()
+    if token_jt != expected_jt:
+        return jsonify({"ok": False, "error": "Upload type does not match token."}), 403
+
+    user_id = int(payload.get("uid") or 0)
+    user = User.query.get(user_id)
+    if not user:
+        return jsonify({"ok": False, "error": "Account not found."}), 403
+    if user.is_banned():
+        return jsonify({"ok": False, "error": "Account is banned from uploading."}), 403
+
+    from .banning import is_blacklisted
+    if is_blacklisted("username", user.username) or is_blacklisted("email", user.email):
+        return jsonify({"ok": False, "error": "Account is blocked from uploading."}), 403
+
+    return jsonify(
+        {
+            "ok": True,
+            "uid": user.id,
+            "joke_type": token_jt,
+            "max_clip_size_mb": get_max_clip_size_mb(),
+        }
+    )
 
 
 @main_bp.route("/api/uploads/finalize", methods=["POST"])
@@ -1799,7 +1849,7 @@ def uploads_finalize():
         return jsonify({"ok": False, "error": "Missing token"}), 400
 
     try:
-        payload = _uploads_serializer().loads(token, max_age=600)
+        payload = _uploads_serializer().loads(token, max_age=1800)
     except SignatureExpired:
         return jsonify({"ok": False, "error": "Token expired"}), 401
     except BadSignature:
@@ -1813,6 +1863,8 @@ def uploads_finalize():
     user = User.query.get(user_id)
     if not user:
         return jsonify({"ok": False, "error": "User not found"}), 404
+    if user.is_banned():
+        return jsonify({"ok": False, "error": "Banned accounts cannot upload."}), 403
 
     category_id_int, subcategory_id_int = resolve_category_subcategory(
         data.get("category_id"), data.get("subcategory_id")
@@ -3143,12 +3195,13 @@ def sitemap():
         except Exception:
             pass
 
-    # Approved, non-quarantined joke detail pages only
+    # Approved, non-quarantined, publicly visible joke detail pages only
     for joke_id, created_at in (
         Joke.query.with_entities(Joke.id, Joke.created_at)
         .filter(
             Joke.review_status == "approved",
             Joke.is_quarantined.is_(False),
+            Joke.joke_auth_users_only.is_(False),
         )
         .order_by(Joke.id.asc())
         .all()
@@ -4514,11 +4567,177 @@ def quarantine_joke(joke_id):
     )
     db.session.add(note)
     db.session.commit()
+    from .media_storage import quarantine_joke_media
+    quarantine_joke_media(joke)
     flash(
         f"Joke quarantined for independent moderator/admin review. Reasons: {reasons_str}",
         "warning",
     )
     return redirect(url_for("main.index"))
+
+
+@main_bp.route("/moderation/quarantine-media/<kind>/<path:filename>")
+@moderator_required
+def quarantine_media(kind, filename):
+    """Serve quarantined meme/clip media only to logged-in admins & moderators."""
+    from .media_storage import MEDIA_KINDS, quarantine_folder_for
+    if kind not in MEDIA_KINDS:
+        abort(404)
+    clean_name = os.path.basename(filename or "")
+    if not clean_name or clean_name != filename:
+        abort(404)
+    folder = quarantine_folder_for(kind)
+    resp = send_from_directory(folder, clean_name, conditional=True)
+    resp.headers["Cache-Control"] = "private, no-store, max-age=0"
+    return resp
+
+
+_REPORT_RATE_BUCKETS: dict[str, list[float]] = {}
+_REPORT_RATE_LIMIT = 10
+_REPORT_RATE_WINDOW_SEC = 3600
+
+
+@main_bp.route("/jokes/<int:joke_id>/report", methods=["POST"])
+def report_joke(joke_id):
+    """Public or logged-in joke report endpoint; sends details as a Message to supergalley."""
+    import re
+    import time
+    from .models import JokeReport
+    from .security import get_client_ip
+
+    is_json = (
+        request.is_json
+        or request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or request.accept_mimetypes.best == "application/json"
+    )
+
+    def _err(msg: str, status: int = 400):
+        if is_json:
+            return jsonify({"ok": False, "error": msg}), status
+        flash(msg, "danger")
+        return redirect(request.referrer or url_for("main.index"))
+
+    joke = Joke.query.get(joke_id)
+    if (
+        not joke
+        or joke.review_status != "approved"
+        or joke.is_quarantined
+        or (joke.joke_auth_users_only and not current_user.is_authenticated)
+    ):
+        return _err("Post not found.", 404)
+
+    data = request.get_json(silent=True) if request.is_json else request.form
+    # Honeypot trap for bots
+    if (data.get("website") or "").strip():
+        if is_json:
+            return jsonify({"ok": True, "message": "Thank you. Your report has been received."})
+        flash("Thank you. Your report has been received.", "success")
+        return redirect(request.referrer or url_for("main.index"))
+
+    # Per-IP rate limit (10 reports / hour)
+    ip = get_client_ip() or "unknown"
+    now_ts = time.time()
+    bucket = [t for t in _REPORT_RATE_BUCKETS.get(ip, []) if now_ts - t < _REPORT_RATE_WINDOW_SEC]
+    if len(bucket) >= _REPORT_RATE_LIMIT:
+        return _err("Too many reports submitted recently. Please try again later.", 429)
+    bucket.append(now_ts)
+    _REPORT_RATE_BUCKETS[ip] = bucket
+
+    reporter_name = (data.get("reporter_name") or "").strip()[:120]
+    reporter_email = (data.get("reporter_email") or "").strip()[:180]
+    description = (data.get("description") or "").strip()[:2000]
+
+    if not reporter_name:
+        return _err("Please enter your name.")
+    if not reporter_email or not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", reporter_email):
+        return _err("Please enter a valid email address.")
+    if len(description) < 5:
+        return _err("Please describe the problem (at least 5 characters).")
+
+    recipient = (
+        User.query.filter(func.lower(User.username) == "supergalley").first()
+        or User.query.filter_by(is_admin=True).order_by(User.id.asc()).first()
+    )
+    if not recipient:
+        return _err("Unable to route report right now.", 500)
+
+    if current_user.is_authenticated:
+        sender = current_user
+        account_line = f"{current_user.username} (id #{current_user.id})"
+    else:
+        sender = User.query.filter_by(username="Moderator").first()
+        if not sender:
+            sender = User(
+                username="Moderator",
+                email="moderator@bannedfromheaven.local",
+                needs_moderator=False,
+            )
+            sender.set_password(secrets.token_urlsafe(32))
+            db.session.add(sender)
+            db.session.flush()
+        account_line = "Guest (not logged in)"
+
+    joke_url = url_for("main.joke_detail", joke_id=joke.id, _external=True)
+    cat_name = joke.category.name if joke.category else "Uncategorised"
+    author_name = joke.author.username if joke.author else "Unknown"
+    excerpt = (joke.body or "").strip()
+    if len(excerpt) > 300:
+        excerpt = excerpt[:297] + "..."
+    if not excerpt:
+        excerpt = "[Meme]" if joke.is_meme else ("[Clip]" if joke.is_clip else "[No text]")
+
+    msg_body = (
+        f"Report for Joke #{joke.id}\n"
+        f"Link: {joke_url}\n"
+        f"Category: {cat_name} | Author: {author_name}\n"
+        f"---\n"
+        f"Name: {reporter_name}\n"
+        f"eMail: {reporter_email}\n"
+        f"Account: {account_line}\n"
+        f"IP: {ip}\n"
+        f"---\n"
+        f"Description of Problem:\n{description}\n"
+        f"---\n"
+        f"Post excerpt:\n{excerpt}"
+    )
+
+    msg = Message(
+        sender_id=sender.id,
+        recipient_id=recipient.id,
+        subject=f"Report: Joke #{joke.id}",
+        body=msg_body,
+    )
+    db.session.add(msg)
+
+    if current_user.is_authenticated:
+        db.session.add(
+            JokeReport(
+                joke_id=joke.id,
+                reporter_id=current_user.id,
+                reason="Web Report",
+                details=f"Name: {reporter_name} | eMail: {reporter_email}\n{description}"[:1000],
+                status="open",
+            )
+        )
+
+    db.session.add(
+        AdminNotification(
+            action="Joke reported",
+            message=(
+                f"Joke #{joke.id} reported by {reporter_name} ({reporter_email}): "
+                f"{description[:200]}"
+            ),
+            performed_by_id=sender.id,
+            target_user_id=joke.user_id,
+            target_joke_id=joke.id,
+        )
+    )
+    db.session.commit()
+
+    if is_json:
+        return jsonify({"ok": True, "message": "Thank you. Your report has been sent to the site administrator."})
+    flash("Thank you. Your report has been sent to the site administrator.", "success")
+    return redirect(request.referrer or url_for("main.index"))
 
 @main_bp.route("/moderation/review")
 @moderator_required
@@ -4946,6 +5165,8 @@ def moderation_reject(joke_id):
     joke.reject_reasons = ", ".join(reasons)
     db.session.add(msg)
     db.session.commit()
+    from .media_storage import delete_joke_media
+    delete_joke_media(joke)
     return moderation_queue_result("Submission rejected and user notified.")
 
 @main_bp.route("/messages/unblock/<int:user_id>", methods=["POST"])

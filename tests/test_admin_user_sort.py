@@ -8,7 +8,7 @@ from html.parser import HTMLParser
 if not os.environ.get('jokeDB', '').startswith('/tmp/'):
     raise RuntimeError('Set jokeDB to a disposable /tmp/ database')
 
-from flask import template_rendered
+from flask import g, template_rendered
 from app import app, db
 from app.models import User
 
@@ -65,6 +65,33 @@ class AdminUserSortTest(unittest.TestCase):
     def test_default_and_username_are_case_insensitive(self):
         self.assertEqual(self.fetch()[0], ['alpha', 'Bravo', 'Zulu'])
         self.assertEqual(self.fetch('?sort=username&direction=desc')[0], ['Zulu', 'Bravo', 'alpha'])
+
+    def test_reset_password_changes_only_target_password(self):
+        _, html = self.fetch()
+        self.assertIn('>ResetPW</button>', html)
+        self.assertIn('onsubmit="return confirm(', html)
+        response = self.client.post('/admin/users/2/reset-password')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers['Location'], '/admin/users')
+        self.assertTrue(db.session.get(User, 2).check_password('ChangeMe123'))
+        self.assertNotEqual(db.session.get(User, 2).password_hash, 'ChangeMe123')
+        self.assertEqual(db.session.get(User, 1).password_hash, 'test')
+        self.assertEqual(db.session.get(User, 3).password_hash, 'test')
+
+    def test_reset_password_requires_admin_and_post(self):
+        self.assertEqual(self.client.get('/admin/users/2/reset-password').status_code, 405)
+        self.assertEqual(self.client.post('/admin/users/999/reset-password').status_code, 404)
+        for user_id in ('2', '3', None):
+            with self.subTest(user_id=user_id):
+                g.pop('_login_user', None)
+                with self.client.session_transaction() as session:
+                    session.clear()
+                    if user_id:
+                        session['_user_id'] = user_id
+                        session['_fresh'] = True
+                response = self.client.post('/admin/users/1/reset-password')
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(db.session.get(User, 1).password_hash, 'test')
 
     def test_all_columns_both_directions_and_ban_nulls_last(self):
         expected = {

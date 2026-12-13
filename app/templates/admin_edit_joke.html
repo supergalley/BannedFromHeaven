@@ -44,6 +44,18 @@
       <div class="form-text">Clear the box to remove the salute.</div>
     </div>
 
+    <div class="form-check mb-3">
+      <input class="form-check-input"
+             type="checkbox"
+             id="joke_auth_users_only"
+             name="joke_auth_users_only"
+             value="1"
+             {% if joke.joke_auth_users_only %}checked{% endif %}>
+      <label class="form-check-label" for="joke_auth_users_only">
+        Logged-in users only (<code>JokeAuthUsersOnly</code>) — hide from unauthenticated visitors &amp; search engines
+      </label>
+    </div>
+
     <button class="btn btn-primary" type="submit">Save</button>
   </form>
 

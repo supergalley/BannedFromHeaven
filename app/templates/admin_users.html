@@ -56,6 +56,11 @@
 
       <td>
         <a href="{{ url_for('admin.edit_user', user_id=u.id) }}" class="btn btn-sm btn-outline-light">Edit</a>
+        <form method="post" action="{{ url_for('admin.reset_user_password', user_id=u.id) }}"
+              class="d-inline ms-1" data-username="{{ u.username }}"
+              onsubmit="return confirm('Reset the password for ' + this.dataset.username + ' to ChangeMe123?');">
+          <button type="submit" class="btn btn-sm btn-warning">ResetPW</button>
+        </form>
         <a href="{{ url_for('admin.delete_user', user_id=u.id) }}" class="btn btn-sm btn-danger ms-1">Delete…</a>
       </td>
     </tr>

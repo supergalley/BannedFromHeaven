@@ -10,6 +10,85 @@
       <meta name="robots" content="noindex, follow">
     {% endif %}
     <meta charset="utf-8">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <script>
+    (function () {
+      var meta = document.querySelector('meta[name="csrf-token"]');
+      var token = meta ? meta.getAttribute('content') : '';
+      if (!token) return;
+      window.BFH_CSRF_TOKEN = token;
+
+      function isSameOrigin(url) {
+        if (!url) return true;
+        try {
+          var u = new URL(String(url), window.location.href);
+          return u.origin === window.location.origin;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      var origFetch = window.fetch;
+      if (typeof origFetch === 'function') {
+        window.fetch = function (input, init) {
+          var url = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
+          var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+          if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && isSameOrigin(url)) {
+            init = Object.assign({}, init || {});
+            var headers = new Headers(init.headers || (input && input.headers) || undefined);
+            if (!headers.has('X-CSRFToken') && !headers.has('X-CSRF-Token')) {
+              headers.set('X-CSRFToken', token);
+            }
+            init.headers = headers;
+          }
+          return origFetch.call(this, input, init);
+        };
+      }
+
+      if (window.XMLHttpRequest) {
+        var origOpen = XMLHttpRequest.prototype.open;
+        var origSend = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.open = function (method, url) {
+          this._bfhMethod = (method || 'GET').toUpperCase();
+          this._bfhUrl = url;
+          return origOpen.apply(this, arguments);
+        };
+        XMLHttpRequest.prototype.send = function () {
+          if (
+            this._bfhMethod &&
+            this._bfhMethod !== 'GET' &&
+            this._bfhMethod !== 'HEAD' &&
+            this._bfhMethod !== 'OPTIONS' &&
+            isSameOrigin(this._bfhUrl)
+          ) {
+            try { this.setRequestHeader('X-CSRFToken', token); } catch (e) {}
+          }
+          return origSend.apply(this, arguments);
+        };
+      }
+
+      function attachToForm(form) {
+        if (!form || !form.method) return;
+        var m = String(form.method).toUpperCase();
+        if (m === 'GET') return;
+        var existing = form.querySelector('input[name="csrf_token"]');
+        if (!existing) {
+          var inp = document.createElement('input');
+          inp.type = 'hidden';
+          inp.name = 'csrf_token';
+          inp.value = token;
+          form.appendChild(inp);
+        }
+      }
+
+      document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('form').forEach(attachToForm);
+      });
+      document.addEventListener('submit', function (e) {
+        attachToForm(e.target);
+      }, true);
+    })();
+    </script>
     <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
     <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
@@ -1243,6 +1322,167 @@
         aria-label="Back to top of page">
   🔝
 </button>
+
+<!-- Discreet Public & Member Joke Report Modal -->
+<div id="reportJokeModal" class="bfh-q-overlay" aria-hidden="true" role="dialog" aria-labelledby="bfh-report-title">
+  <div class="bfh-q-dialog" style="max-width: 460px;">
+    <h5 id="bfh-report-title" class="mb-1">Report post</h5>
+    <p class="small text-muted mb-3">Let the site administrator know if there is a problem with this post.</p>
+    <form id="reportJokeForm" method="post" action="#">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div style="position:absolute;left:-9999px;opacity:0;pointer-events:none;" aria-hidden="true">
+        <label for="bfh-report-website">Website</label>
+        <input type="text" id="bfh-report-website" name="website" tabindex="-1" autocomplete="off">
+      </div>
+      <div class="mb-2">
+        <label class="form-label small mb-1" for="bfh-report-name">Name</label>
+        <input type="text"
+               class="form-control form-control-sm bg-dark text-light border-secondary"
+               id="bfh-report-name"
+               name="reporter_name"
+               maxlength="120"
+               required
+               value="{{ current_user.username if current_user.is_authenticated else '' }}"
+               placeholder="Your name">
+      </div>
+      <div class="mb-2">
+        <label class="form-label small mb-1" for="bfh-report-email">eMail</label>
+        <input type="email"
+               class="form-control form-control-sm bg-dark text-light border-secondary"
+               id="bfh-report-email"
+               name="reporter_email"
+               maxlength="180"
+               required
+               value="{{ current_user.email if current_user.is_authenticated else '' }}"
+               placeholder="you@example.com">
+      </div>
+      <div class="mb-2">
+        <label class="form-label small mb-1" for="bfh-report-desc">Description of Problem</label>
+        <textarea class="form-control form-control-sm bg-dark text-light border-secondary"
+                  id="bfh-report-desc"
+                  name="description"
+                  rows="4"
+                  maxlength="2000"
+                  required
+                  placeholder="Describe the issue with this post..."></textarea>
+      </div>
+      <div id="bfh-report-feedback" class="small mb-2" style="display:none;"></div>
+      <div class="bfh-q-actions">
+        <button type="button" class="btn btn-sm btn-outline-light" id="bfh-report-cancel">Cancel</button>
+        <button type="submit" class="btn btn-sm btn-warning" id="bfh-report-submit">Send Report</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(function () {
+  var overlay = document.getElementById("reportJokeModal");
+  var form = document.getElementById("reportJokeForm");
+  var cancelBtn = document.getElementById("bfh-report-cancel");
+  var submitBtn = document.getElementById("bfh-report-submit");
+  var feedback = document.getElementById("bfh-report-feedback");
+  var descEl = document.getElementById("bfh-report-desc");
+  var titleEl = document.getElementById("bfh-report-title");
+  if (!overlay || !form) return;
+
+  function setFeedback(text, isError) {
+    if (!feedback) return;
+    if (!text) {
+      feedback.style.display = "none";
+      feedback.textContent = "";
+      return;
+    }
+    feedback.style.display = "block";
+    feedback.className = "small mb-2 " + (isError ? "text-danger" : "text-success");
+    feedback.textContent = text;
+  }
+
+  function closeModal() {
+    overlay.classList.remove("is-open");
+    overlay.setAttribute("aria-hidden", "true");
+    if (descEl) descEl.value = "";
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Send Report";
+    }
+    setFeedback("", false);
+  }
+
+  function openModal(jokeId) {
+    form.action = "/jokes/" + encodeURIComponent(jokeId) + "/report";
+    if (titleEl) titleEl.textContent = "Report post #" + jokeId;
+    setFeedback("", false);
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Send Report";
+    }
+    overlay.classList.add("is-open");
+    overlay.setAttribute("aria-hidden", "false");
+    var nameEl = document.getElementById("bfh-report-name");
+    if (nameEl && !nameEl.value.trim()) {
+      nameEl.focus();
+    } else if (descEl) {
+      descEl.focus();
+    }
+  }
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest(".report-joke-btn");
+    if (btn) {
+      e.preventDefault();
+      openModal(btn.getAttribute("data-joke-id"));
+      return;
+    }
+    if (e.target === overlay) {
+      closeModal();
+    }
+  });
+
+  if (cancelBtn) cancelBtn.addEventListener("click", closeModal);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && overlay.classList.contains("is-open")) {
+      closeModal();
+    }
+  });
+
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    setFeedback("", false);
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Sending...";
+    }
+    try {
+      var fd = new FormData(form);
+      var resp = await fetch(form.action, {
+        method: "POST",
+        headers: {
+          "X-Requested-With": "XMLHttpRequest",
+          "Accept": "application/json"
+        },
+        body: fd
+      });
+      var data = await resp.json().catch(function () { return {}; });
+      if (!resp.ok || !data.ok) {
+        setFeedback(data.error || "Could not submit report. Please check the fields and try again.", true);
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Send Report";
+        }
+        return;
+      }
+      setFeedback(data.message || "Thank you. Your report has been sent.", false);
+      setTimeout(closeModal, 1400);
+    } catch (err) {
+      setFeedback("Network error sending report. Please try again.", true);
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Send Report";
+      }
+    }
+  });
+})();
+</script>
 
 {% if current_user.is_authenticated and (current_user.is_admin or current_user.is_moderator) %}
 <div id="quarantineReasonModal" class="bfh-q-overlay" aria-hidden="true" role="dialog" aria-labelledby="bfh-q-title">

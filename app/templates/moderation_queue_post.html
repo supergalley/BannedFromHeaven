@@ -8,16 +8,20 @@
       {% if joke.category %} · {{ joke.category.name }}{% endif %}
       · <a href="{{ url_for('main.joke_detail', joke_id=joke.id) }}" target="_blank" rel="noopener">Open post</a>
     </div>
-    {% if joke.title %}<h4 class="h6">{{ joke.title }}</h4>{% endif %}
+    {# Text-joke titles are generated from the beginning of the body, so showing both repeats the joke. #}
+    {% if joke.title and (joke.is_meme or joke.is_clip) %}<h4 class="h6">{{ joke.title }}</h4>{% endif %}
     {% if joke.body %}
       <div class="mb-3" style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ joke|joke_body }}</div>
     {% endif %}
     {% if joke.is_meme and joke.image_filename %}
-      <img src="{{ UPLOADS_URL }}/{{ joke.image_filename|urlencode }}" alt="Submitted meme" class="img-fluid rounded mb-2" loading="lazy">
+      {% set img_src = url_for('main.quarantine_media', kind='uploads', filename=joke.image_filename) if joke.is_quarantined else (UPLOADS_URL ~ '/' ~ (joke.image_filename|urlencode)) %}
+      <img src="{{ img_src }}" alt="Submitted meme" class="img-fluid rounded mb-2" loading="lazy">
     {% endif %}
     {% if joke.is_clip and joke.video_filename %}
-      <video controls preload="none" class="w-100 rounded mb-2" {% if joke.video_thumb %}poster="{{ THUMBS_URL }}/{{ joke.video_thumb|urlencode }}"{% endif %}>
-        <source src="{{ CLIPS_URL }}/{{ joke.video_filename|urlencode }}" type="video/mp4">
+      {% set vid_src = url_for('main.quarantine_media', kind='clips', filename=joke.video_filename) if joke.is_quarantined else (CLIPS_URL ~ '/' ~ (joke.video_filename|urlencode)) %}
+      {% set thumb_src = url_for('main.quarantine_media', kind='clip_thumbs', filename=joke.video_thumb) if (joke.is_quarantined and joke.video_thumb) else ((THUMBS_URL ~ '/' ~ (joke.video_thumb|urlencode)) if joke.video_thumb else '') %}
+      <video controls preload="none" class="w-100 rounded mb-2" {% if thumb_src %}poster="{{ thumb_src }}"{% endif %}>
+        <source src="{{ vid_src }}" type="video/mp4">
       </video>
     {% endif %}
   {% else %}

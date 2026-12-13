@@ -86,6 +86,9 @@ def review_quarantined_joke(joke_id, action, reviewer):
         target_joke_id=joke.id,
     ))
     db.session.commit()
+    from .media_storage import delete_joke_media, restore_joke_media
     if action == "restore":
+        restore_joke_media(joke)
         return "Joke restored and locked from further moderator quarantine."
-    return "Joke marked as deleted. It will no longer appear in quarantine or public lists."
+    delete_joke_media(joke)
+    return "Joke marked as deleted and its media removed. It will no longer appear in quarantine or public lists."

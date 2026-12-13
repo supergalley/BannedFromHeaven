@@ -53,7 +53,8 @@ def create_game(game, seed):
     if game == "hammer-time":
         create_hammer(state)
     elif game == "flappy-devil":
-        state.update(y=30000, vy=0, started=False, flight=0, pipes=[], last_input=0)
+        state.update(y=30000, vy=0, started=False, flight=0, pipes=[], last_input=0,
+                     gelShots=[], gelSplats=[])
     elif game == "spunk-invaders":
         state.update(x=24000, lives=3, wave=1, direction=1, eggs=eggs(), shots=[], bombs=[],
                      effects=[], next_shot=0, next_bomb=30, invulnerable_until=0)
@@ -70,6 +71,7 @@ def step_flappy(state, controls):
     if controls & 1 and not state["last_input"] & 1:
         state["started"] = True
         state["vy"] = -750
+        state["gelShots"].append(dict(x=13000, y=state["y"] - 600, vx=1000, vy=-1000))
     state["last_input"] = controls
     if not state["started"]:
         return
@@ -78,11 +80,31 @@ def step_flappy(state, controls):
     if state["flight"] % 88 == 0:
         state["pipes"].append(dict(x=52000, center=16000 + random_number(state) % 27001, passed=False))
     state["flight"] += 1
+    for splat in state["gelSplats"]:
+        splat["x"] -= 260
+    state["gelSplats"] = [splat for splat in state["gelSplats"] if splat["x"] > -9000]
+    shots = []
+    for shot in state["gelShots"]:
+        shot["x"] += shot["vx"]
+        shot["y"] += shot["vy"]
+        shot["vy"] += 85
+        hit = next((pipe for pipe in state["pipes"]
+                    if pipe["x"] <= shot["x"] <= pipe["x"] + 6800
+                    and (shot["y"] < pipe["center"] - 9000 or shot["y"] > pipe["center"] + 9000)), None)
+        if hit:
+            state["gelSplats"].append(dict(x=hit["x"], y=shot["y"], size=9, at=state["frame"]))
+        elif shot["x"] < 56000 and -3000 < shot["y"] < 63000:
+            shots.append(shot)
+    state["gelShots"] = shots
+    state["gelSplats"] = state["gelSplats"][-60:]
     for pipe in state["pipes"]:
         pipe["x"] -= 260
         touching = pipe["x"] < 12600 and pipe["x"] + 6800 > 9800
         if touching and (state["y"] - 1400 < pipe["center"] - 9000
                          or state["y"] + 1400 > pipe["center"] + 9000):
+            state["gelSplats"].append(dict(x=pipe["x"], y=state["y"], size=22,
+                                           at=state["frame"], material="turd"))
+            state["gelSplats"] = state["gelSplats"][-60:]
             state.update(ended=True, reason="crash")
     if state["y"] <= 1400 or state["y"] >= 58600:
         state.update(ended=True, reason="crash")

@@ -320,6 +320,16 @@ def users():
     return render_template("admin_users.html", users=users, sort=sort, direction=direction)
 
 
+@admin_bp.route("/users/<int:user_id>/reset-password", methods=["POST"])
+@admin_required
+def reset_user_password(user_id):
+    user = User.query.get_or_404(user_id)
+    user.set_password("ChangeMe123")
+    db.session.commit()
+    flash(f"Password reset for {user.username}.", "success")
+    return redirect(url_for("admin.users"))
+
+
 @admin_bp.route("/users/<int:user_id>/edit", methods=["GET", "POST"])
 @admin_required
 def edit_user(user_id):
@@ -555,6 +565,9 @@ def delete_user(user_id):
             )
 
         if joke_ids:
+            user_jokes_snap = list(
+                Joke.query.filter(Joke.id.in_(joke_ids)).all()
+            )
             Vote.query.filter(Vote.joke_id.in_(joke_ids)).delete(
                 synchronize_session=False
             )
@@ -565,6 +578,8 @@ def delete_user(user_id):
                 AdminNotification.target_joke_id.in_(joke_ids)
             ).delete(synchronize_session=False)
             Joke.query.filter(Joke.id.in_(joke_ids)).delete(synchronize_session=False)
+        else:
+            user_jokes_snap = []
 
         # --- User's activity on other people's content ---
         Vote.query.filter_by(user_id=uid).delete(synchronize_session=False)
@@ -621,6 +636,9 @@ def delete_user(user_id):
         # Bulk-delete the user row (no ORM relationship nulling)
         User.query.filter_by(id=uid).delete(synchronize_session=False)
         db.session.commit()
+        if user_jokes_snap:
+            from .media_storage import delete_many_jokes_media
+            delete_many_jokes_media(user_jokes_snap)
     except Exception as e:
         db.session.rollback()
         write_banning_log(
@@ -732,6 +750,7 @@ def edit_joke(joke_id):
             request.form.get("salute_to", ""),
             actor_username=current_user.username,
         )
+        joke.joke_auth_users_only = bool(request.form.get("joke_auth_users_only"))
         db.session.commit()
         flash("Joke updated.", "success")
         return redirect(url_for("admin.jokes"))
@@ -793,9 +812,20 @@ def delete_joke(joke_id):
         p.status = "not_dupe"
         p.detail = ((p.detail or "") + " [auto-closed: joke deleted]").strip()
         p.reviewed_at = datetime.utcnow()
-    # 5) Finally delete the joke itself
+    # 5) Finally delete the joke itself and its media files
+    from .media_storage import delete_joke_media
+    media_snap = (joke.id, joke.image_filename, joke.video_filename, joke.video_thumb)
     db.session.delete(joke)
     db.session.commit()
+    from types import SimpleNamespace
+    delete_joke_media(
+        SimpleNamespace(
+            id=media_snap[0],
+            image_filename=media_snap[1],
+            video_filename=media_snap[2],
+            video_thumb=media_snap[3],
+        )
+    )
     flash("Joke and related data deleted.", "success")
     return redirect(url_for("admin.jokes"))
 

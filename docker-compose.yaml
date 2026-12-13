@@ -7,6 +7,7 @@ services:
     ports:
       - "1000:8000"
     environment:
+      ACTIVESITE: "${ACTIVESITE:-1}"
       DOMAIN: "${DOMAIN}"
       CLIPS: "${CLIPS}"
       force_snow: "false"
@@ -35,6 +36,7 @@ services:
       - /home/supergalley/docker/BannedFromHeaven/data/uploads:/jokes/data/uploads:rw
       - /home/supergalley/docker/BannedFromHeaven/data/clips:/jokes/data/clips:rw
       - /home/supergalley/docker/BannedFromHeaven/data/clip_thumbs:/jokes/data/clip_thumbs:rw
+      - /home/supergalley/docker/BannedFromHeaven/data/quarantine:/jokes/data/quarantine:rw
       - /home/supergalley/docker/BannedFromHeaven/data/jokes.db:/data/jokes.db:rw
       - /home/supergalley/docker/BannedFromHeaven/data/jokes.mbed:/data/jokes.mbed:ro
       - /home/supergalley/docker/BannedFromHeaven/data/memes.mbed:/data/memes.mbed:rw
@@ -131,9 +133,10 @@ services:
     command: >
       -upload-dir /tusd
       -behind-proxy
+      -disable-download
       -hooks-http http://bannedfromheaven_processor:8080/hooks/tusd
-      -hooks-enabled-events post-finish
-      -max-size 1073741824
+      -hooks-enabled-events pre-create,post-finish
+      -max-size 262144000
     environment:
       UPLOAD_DOMAIN: "${UPLOAD_DOMAIN}"
     volumes:
@@ -155,7 +158,7 @@ services:
       - "traefik.http.routers.bfh-uploads-http.middlewares=bfh-https-redirect@docker"
       # CORS (keep this, it’s fine)
       - "traefik.http.middlewares.bfh-uploads-cors.headers.accesscontrolalloworiginlist=https://bannedfromheaven.com,https://jokes.supergalley.com" # https://www.bannedfromheaven.com,
-      - "traefik.http.middlewares.bfh-uploads-cors.headers.accesscontrolallowmethods=GET,POST,PATCH,HEAD,OPTIONS"
+      - "traefik.http.middlewares.bfh-uploads-cors.headers.accesscontrolallowmethods=POST,PATCH,HEAD,OPTIONS"
       - "traefik.http.middlewares.bfh-uploads-cors.headers.accesscontrolexposeheaders=Tus-Resumable,Upload-Length,Upload-Offset,Upload-Metadata,Location"
       - "traefik.http.middlewares.bfh-uploads-cors.headers.accesscontrolallowheaders=Tus-Resumable,Upload-Length,Upload-Offset,Upload-Metadata,Content-Type,Authorization,X-Requested-With"
       - "traefik.http.middlewares.bfh-uploads-cors.headers.addvaryheader=true"

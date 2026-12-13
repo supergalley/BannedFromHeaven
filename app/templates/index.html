@@ -220,11 +220,21 @@
           </a>
           {% endif %}
         {% endif %}
-        <p class="mt-2 mb-0 small" style="color:#bfbfbf;">
+        <p class="mt-2 mb-0 small d-flex align-items-center flex-wrap gap-2" style="color:#bfbfbf;">
           <a href="{{ url_for('main.joke_detail', joke_id=joke.id) }}"
              style="color:#bfbfbf; text-decoration: underline;">
             {{ joke.comment_count }} comment{% if joke.comment_count != 1 %}s{% endif %}
           </a>
+          {% if joke.joke_auth_users_only and current_user.is_authenticated and (current_user.is_admin or current_user.is_moderator) %}
+            <span class="badge text-bg-secondary" style="font-size:0.68rem;" title="Hidden from logged-out visitors">🔒 Auth only</span>
+          {% endif %}
+          <button type="button"
+                  class="btn btn-link btn-sm p-0 ms-auto text-muted text-decoration-none report-joke-btn"
+                  style="font-size:0.75rem; opacity:0.6;"
+                  data-joke-id="{{ joke.id }}"
+                  title="Report a problem with this post">
+            Report
+          </button>
         </p>
         {% if current_user.is_authenticated
               and (current_user.is_admin or current_user.is_moderator)
