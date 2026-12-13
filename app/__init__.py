@@ -1,5 +1,6 @@
 # app/__init__.py
 import os
+import mimetypes
 import secrets
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -8,6 +9,8 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, current_user
 from urllib.parse import urlsplit, urlunsplit
 from werkzeug.middleware.proxy_fix import ProxyFix
+
+mimetypes.add_type("image/webp", ".webp")
 
 LOGIN_FAIL_LIMIT = 8
 LOGIN_FAIL_WINDOW = timedelta(minutes=10)
