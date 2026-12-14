@@ -82,238 +82,39 @@
 {% endif %}
 
 {% if jokes %}
-  {% for joke in jokes %}
-    <div class="joke-card d-flex">
-      <div class="me-3 text-center vote-column">
-        {% set my_vote = vote_map.get(joke.id) if vote_map is defined else none %}
-        {% if current_user.is_authenticated and current_user.id == joke.user_id %}
-          <div class="vote-disabled" title="Your auto +1 is already applied — you can't vote on your own joke">🔥</div>
-        {% elif current_user.is_authenticated %}
-          {% set double_ok = joke_allows_double_vote(joke) %}
-          <div
-            class="vote-btn {% if my_vote == 1 %}voted-up{% elif my_vote == 2 %}voted-up-2{% endif %}"
-            data-id="{{ joke.id }}"
-            data-dir="up"
-            data-double="{{ 1 if double_ok else 0 }}"
-            title="{{ 'Tap for 🔥 · hold 2–4s for 💥' if double_ok else 'Upvote 🔥' }}">
-            {% if my_vote == 2 %}💥{% else %}🔥{% endif %}
-          </div>
-        {% else %}
-          <div>🔥</div>
-        {% endif %}
-        <div id="score-{{ joke.id }}">{{ joke.score }}</div>
-        {% if current_user.is_authenticated and current_user.id == joke.user_id %}
-          <div class="vote-disabled" title="You can't vote on your own joke">💩</div>
-        {% elif current_user.is_authenticated and not current_user.needs_moderator and not current_user.is_banned() %}
-          <div
-            class="vote-btn {% if my_vote == -1 %}voted-down{% endif %}"
-            data-id="{{ joke.id }}"
-            data-dir="down">
-            💩
-          </div>
-        {% else %}
-          <div title="{% if current_user.is_authenticated and current_user.needs_moderator %}Accounts under review cannot downvote{% elif current_user.is_authenticated and current_user.is_banned() %}Banned users cannot downvote{% endif %}">💩</div>
-        {% endif %}
-        {% set t = (vote_tallies.get(joke.id) if vote_tallies is defined and vote_tallies else none) or {'super': 0, 'up': 0, 'down': 0} %}
-        <div class="vote-stats-wrap" id="vote-tally-{{ joke.id }}">
-          <button type="button" class="vote-stats-btn" title="Vote breakdown" aria-label="Show vote breakdown" aria-expanded="false">🗳️</button>
-          <div class="vote-stats-card" role="dialog" aria-label="Vote breakdown">
-            <div class="vote-stats-card-title">Votes</div>
-            <div class="vote-tally vote-tally-super">
-              <span class="vote-tally-icon">💥</span>
-              <span class="vote-tally-n" data-kind="super">{{ t.super }}</span>
-              <span class="vote-tally-label">super</span>
-            </div>
-            <div class="vote-tally vote-tally-up">
-              <span class="vote-tally-icon">🔥</span>
-              <span class="vote-tally-n" data-kind="up">{{ t.up }}</span>
-              <span class="vote-tally-label">up</span>
-            </div>
-            <div class="vote-tally vote-tally-down">
-              <span class="vote-tally-icon">💩</span>
-              <span class="vote-tally-n" data-kind="down">{{ t.down }}</span>
-              <span class="vote-tally-label">down</span>
-            </div>
-          </div>
-        </div>
-        {% if current_user.is_authenticated and (current_user.is_admin or current_user.is_moderator) %}
-        <div class="vote-stats-wrap vote-voters-wrap" data-joke-id="{{ joke.id }}">
-          <button type="button" class="vote-stats-btn vote-voters-btn" title="Who voted (mods)" aria-label="Show who voted" aria-expanded="false">🛂</button>
-          <div class="vote-stats-card vote-voters-card" role="dialog" aria-label="Voters">
-            <div class="vote-stats-card-title">Voters</div>
-            <div class="vote-voters-list"><div class="vote-voters-loading">Tap to load…</div></div>
-          </div>
-        </div>
-        {% endif %}
-      </div>
-
-      <div class="flex-grow-1">
-        {% if joke.is_meme and joke.image_filename %}
-          <img src="{{ UPLOADS_URL }}/{{ joke.image_filename|urlencode }}"
-               loading="{{ 'eager' if loop.index <= 3 else 'lazy' }}" decoding="async"
-               class="img-fluid mb-2 meme-img">
-        {% endif %}
-
-        {% if joke.is_clip and joke.video_filename %}
-          <div class="mb-2 clip-shell position-relative"
-              data-video="{{ CLIPS_URL }}/{{ joke.video_filename|urlencode }}"
-              {% if joke.video_thumb %}data-poster="{{ THUMBS_URL }}/{{ joke.video_thumb|urlencode }}"{% endif %}>
-            {% if joke.video_thumb %}
-              <img src="{{ THUMBS_URL }}/{{ joke.video_thumb|urlencode }}"
-                loading="{{ 'eager' if loop.index <= 3 else 'lazy' }}" decoding="async"
-                class="img-fluid"
-                alt="Video thumbnail"
-                style="width:100%; max-height:420px; object-fit:contain; border-radius:6px;">
-            {% else %}
-              <div class="bg-dark text-muted p-3" style="border-radius:6px;">Video clip (tap to load)</div>
-            {% endif %}
-
-            <button type="button"
-              class="btn btn-warning clip-load-btn position-absolute top-50 start-50 translate-middle"
-              style="border-radius:999px; width:60px; height:60px; font-size:20px; line-height:1;">
-              ▶
-            </button>
-          </div>
-          <div class="mb-2">
-            <a href="{{ url_for('main.clip_download', filename=joke.video_filename) }}"
-               class="btn btn-sm btn-outline-light clip-download-btn"
-               title="Download clip"
-               data-download-url="{{ url_for('main.clip_download', filename=joke.video_filename) }}"
-               data-download-name="{{ joke.video_filename|e }}"
-               download="{{ joke.video_filename|e }}">
-              💾 Download
-            </a>
-          </div>
-        {% endif %}
-        
-        {% if joke.body %}
-          <p class="mt-1 mb-1" style="white-space:pre-wrap;">{{ joke|joke_body }}</p>
-          <button type="button"
-            class="btn btn-sm btn-outline-light copy-joke-btn"
-            data-copy-text="{{ joke.body|e }}"
-            title="Copy joke">
-              📋
-          </button>
-        {% endif %}
-        {% if joke.salute_to %}
-          <div class="small mt-1" style="color:#ffb3e6;">
-            🫡 <b><i>Salute to {{ (joke.salute_to)|display_username }}</i></b>
-          </div>
-        {% endif %}
-        {% if joke.category %}
-          <a href="{{ url_for('main.memes' if mode == 'memes' else ('main.clips' if mode == 'clips' else 'main.index')) }}?category={{ joke.category.name|urlencode }}" style="
-            display:inline-block;
-            background:#9f7bff33;
-            color:#9f7bff;
-            padding:3px 10px;
-            margin-top:5px;
-            border:1px solid #9f7bff;
-            border-radius:6px;
-            font-size:0.8rem;
-            text-decoration:none;
-          ">
-            {{ joke.category.name }}{% if joke.subcategory %} › {{ joke.subcategory.name }}{% endif %}
-          </a>
-          {% if joke.subcategory %}
-          <a href="{{ url_for('main.memes' if mode == 'memes' else ('main.clips' if mode == 'clips' else 'main.index')) }}?category={{ joke.category.name|urlencode }}&amp;subcategory={{ joke.subcategory.name|urlencode }}"
-             class="ms-1"
-             style="display:inline-block; background:#333; color:#ccc; padding:3px 8px; margin-top:5px; border:1px solid #555; border-radius:6px; font-size:0.75rem; text-decoration:none;">
-            {{ joke.subcategory.name }}
-          </a>
-          {% endif %}
-        {% endif %}
-        <p class="mt-2 mb-0 small d-flex align-items-center flex-wrap gap-2" style="color:#bfbfbf;">
-          <a href="{{ url_for('main.joke_detail', joke_id=joke.id) }}"
-             style="color:#bfbfbf; text-decoration: underline;">
-            {{ joke.comment_count }} comment{% if joke.comment_count != 1 %}s{% endif %}
-          </a>
-          {% if joke.joke_auth_users_only and current_user.is_authenticated and (current_user.is_admin or current_user.is_moderator) %}
-            <span class="badge text-bg-secondary" style="font-size:0.68rem;" title="Hidden from logged-out visitors">🔒 Auth only</span>
-          {% endif %}
-          <button type="button"
-                  class="btn btn-link btn-sm p-0 ms-auto text-muted text-decoration-none report-joke-btn"
-                  style="font-size:0.75rem; opacity:0.6;"
-                  data-joke-id="{{ joke.id }}"
-                  title="Report a problem with this post">
-            Report
-          </button>
-        </p>
-        {% if current_user.is_authenticated
-              and (current_user.is_admin or current_user.is_moderator)
-              and not joke.is_quarantined %}
-          <button type="button"
-                  class="btn btn-sm btn-outline-warning mt-1 quarantine-open-btn"
-                  style="font-size: 0.75rem; padding: 2px 8px;"
-                  data-joke-id="{{ joke.id }}">
-            Quarantine
-          </button>
-        {% endif %}
-        <small style="color:#bfbfbf; font-size:0.85rem;">
-          <a href="{{ url_for('main.user_profile', username=joke.author.username) }}">
-            {{ (joke.author.username)|display_username }}
-          </a>
-
-          {% set medals = user_medals.get(joke.author.id) %}
-          {% if medals %}
-            {% if medals.today %}
-              <span class="medal-badge-today"
-                    title="{{ medals.today.tooltip }}"
-                    aria-label="{{ medals.today.tooltip }}">
-                {{ medals.today.icon }}
-              </span>
-            {% endif %}
-            {% if medals.week %}
-              <span class="medal-badge-week"
-                    title="{{ medals.week.tooltip }}"
-                    aria-label="{{ medals.week.tooltip }}">
-                {{ medals.week.icon }}
-              </span>
-            {% endif %}
-            {% if medals.all_time %}
-              <span class="medal-badge-alltime"
-                    title="{{ medals.all_time.tooltip }}"
-                    aria-label="{{ medals.all_time.tooltip }}">
-                {{ medals.all_time.icon }}
-              </span>
-            {% endif %}
-          {% endif %}
-
-          ({{ joke.author.reputation or 0 }})
-          · <a x-content-detected="none">{{ joke.created_at.strftime('%d-%m-%Y %H%M') }}</a>
-        </small>
-      </div>
-    </div>
-  {% endfor %}
+  <div id="feed-cards-list">
+    {% include "_feed_cards.html" %}
+  </div>
 
   {% if has_more %}
     {% set next_show = show + page_size %}
-    {% if mode == 'memes' %}
-      {% if category_name %}
-        {% set more_url = url_for('main.memes', range=time_range, sort=sort, show=next_show, category=category_name) %}
-      {% else %}
-        {% set more_url = url_for('main.memes', range=time_range, sort=sort, show=next_show) %}
-      {% endif %}
-    {% elif mode == 'clips' %}
-      {% if category_name %}
-        {% set more_url = url_for('main.clips', range=time_range, sort=sort, show=next_show, category=category_name) %}
-      {% else %}
-        {% set more_url = url_for('main.clips', range=time_range, sort=sort, show=next_show) %}
-      {% endif %}
+    {% set more_endpoint = 'main.memes' if mode == 'memes' else ('main.clips' if mode == 'clips' else 'main.index') %}
+    {% if category_name and subcategory_name %}
+      {% set more_url = url_for(more_endpoint, range=time_range, sort=sort, show=next_show, category=category_name, subcategory=subcategory_name) %}
+    {% elif category_name %}
+      {% set more_url = url_for(more_endpoint, range=time_range, sort=sort, show=next_show, category=category_name) %}
     {% else %}
-      {% if category_name %}
-        {% set more_url = url_for('main.index', range=time_range, sort=sort, show=next_show, category=category_name) %}
-      {% else %}
-        {% set more_url = url_for('main.index', range=time_range, sort=sort, show=next_show) %}
-      {% endif %}
+      {% set more_url = url_for(more_endpoint, range=time_range, sort=sort, show=next_show) %}
     {% endif %}
-    <div class="text-center my-4">
-      <a href="{{ more_url }}" class="btn btn-outline-light btn-lg px-5" id="feed-more-btn">
+    {% set effective_more_range = clips_effective_range if (mode == 'clips' and clips_effective_range is defined and clips_effective_range) else time_range %}
+    <div class="text-center my-4" id="feed-more-wrap">
+      <a href="{{ more_url }}"
+         class="btn btn-outline-light btn-lg px-5"
+         id="feed-more-btn"
+         data-more-url="{{ url_for('main.feed_more') }}"
+         data-mode="{{ mode }}"
+         data-range="{{ effective_more_range }}"
+         data-sort="{{ sort }}"
+         data-offset="{{ jokes|length }}"
+         data-limit="{{ page_size }}"
+         data-category="{{ category_name or '' }}"
+         data-subcategory="{{ subcategory_name or '' }}">
         More...
       </a>
-      <div class="small text-muted mt-2">Showing {{ jokes|length }} · load next {{ page_size }}</div>
+      <div class="small text-muted mt-2" id="feed-more-status">Showing {{ jokes|length }} · load next {{ page_size }}</div>
     </div>
   {% elif jokes %}
-    <div class="text-center my-3 small text-muted">End of list ({{ jokes|length }} shown)</div>
+    <div class="text-center my-3 small text-muted" id="feed-more-status">End of list ({{ jokes|length }} shown)</div>
   {% endif %}
 {% else %}
   <p>
@@ -367,6 +168,98 @@ document.addEventListener('click', (e) => {
     video.play().catch(() => {});
   }, { once: true });
 });
+
+// Incremental "More..." loading: fetch only the next batch of cards without reloading earlier ones.
+(function () {
+  const moreBtn = document.getElementById('feed-more-btn');
+  const cardsList = document.getElementById('feed-cards-list');
+  const moreWrap = document.getElementById('feed-more-wrap');
+  const statusEl = document.getElementById('feed-more-status');
+  if (!moreBtn || !cardsList || typeof window.fetch !== 'function') return;
+
+  let loading = false;
+
+  moreBtn.addEventListener('click', async (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    if (loading) return;
+    loading = true;
+
+    const endpoint = moreBtn.dataset.moreUrl || '/api/feed/more';
+    const offset = parseInt(moreBtn.dataset.offset || '0', 10) || 0;
+    const limit = parseInt(moreBtn.dataset.limit || '50', 10) || 50;
+    const params = new URLSearchParams({
+      mode: moreBtn.dataset.mode || 'jokes',
+      range: moreBtn.dataset.range || 'all',
+      sort: moreBtn.dataset.sort || 'newest',
+      offset: String(offset),
+      limit: String(limit),
+    });
+    if (moreBtn.dataset.category) params.set('category', moreBtn.dataset.category);
+    if (moreBtn.dataset.subcategory) params.set('subcategory', moreBtn.dataset.subcategory);
+
+    const prevText = moreBtn.textContent;
+    moreBtn.classList.add('disabled');
+    moreBtn.setAttribute('aria-disabled', 'true');
+    moreBtn.textContent = 'Loading...';
+
+    try {
+      const resp = await fetch(endpoint + '?' + params.toString(), {
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        credentials: 'same-origin',
+      });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const data = await resp.json();
+      if (!data || !data.ok) throw new Error('Bad response');
+
+      const seen = new Set(
+        Array.from(cardsList.querySelectorAll('.joke-card[data-joke-id]'))
+          .map((el) => el.dataset.jokeId)
+      );
+      const temp = document.createElement('div');
+      temp.innerHTML = data.html || '';
+      const frag = document.createDocumentFragment();
+      const addedNodes = [];
+      Array.from(temp.children).forEach((node) => {
+        const jid = node.dataset ? node.dataset.jokeId : null;
+        if (jid && seen.has(jid)) return;
+        if (jid) seen.add(jid);
+        addedNodes.push(node);
+        frag.appendChild(node);
+      });
+      cardsList.appendChild(frag);
+      if (typeof window.bindVoteButtons === 'function') {
+        addedNodes.forEach((node) => window.bindVoteButtons(node));
+      }
+
+      const shown = cardsList.querySelectorAll('.joke-card').length;
+      const nextOffset = Number.isFinite(data.next_offset) ? data.next_offset : (offset + addedNodes.length);
+      moreBtn.dataset.offset = String(nextOffset);
+
+      if (data.has_more) {
+        try {
+          const fallbackUrl = new URL(moreBtn.href, window.location.href);
+          fallbackUrl.searchParams.set('show', String(nextOffset + limit));
+          moreBtn.href = fallbackUrl.pathname + fallbackUrl.search;
+        } catch (_) {}
+        if (statusEl) statusEl.textContent = 'Showing ' + shown + ' · load next ' + limit;
+        moreBtn.textContent = prevText;
+        moreBtn.classList.remove('disabled');
+        moreBtn.removeAttribute('aria-disabled');
+      } else if (moreWrap) {
+        moreWrap.innerHTML = '<div class="small text-muted" id="feed-more-status">End of list (' + shown + ' shown)</div>';
+      }
+    } catch (err) {
+      console.error('Incremental feed load failed:', err);
+      moreBtn.textContent = prevText;
+      moreBtn.classList.remove('disabled');
+      moreBtn.removeAttribute('aria-disabled');
+      if (statusEl) statusEl.textContent = 'Could not load more — tap to retry';
+    } finally {
+      loading = false;
+    }
+  });
+})();
 
 </script>
 {% endblock %}

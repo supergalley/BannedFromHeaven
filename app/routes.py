@@ -770,20 +770,45 @@ def resolve_feed_show() -> int:
 def apply_feed_sort(query, sort: str):
     if sort == "newest":
         return query.order_by(Joke.created_at.desc(), Joke.id.desc())
-    # best: highest score, newest as tie-breaker
-    return query.order_by(Joke.score.desc(), Joke.created_at.desc())
+    # best: highest score, newest and id as deterministic tie-breakers
+    return query.order_by(Joke.score.desc(), Joke.created_at.desc(), Joke.id.desc())
 
 
-def fetch_feed_jokes(query, sort: str, show: int):
+def fetch_feed_jokes(query, sort: str, show: int, offset: int = 0):
     """
-    Return (jokes, has_more). Fetches show+1 rows to detect another page.
+    Return (jokes, has_more). Fetches show+1 rows from offset to detect another page.
     """
     query = apply_feed_sort(query, sort)
+    if offset > 0:
+        query = query.offset(offset)
     rows = query.options(*feed_relationships()).limit(show + 1).all()
     has_more = len(rows) > show
     visible = rows[:show]
     load_feed_comment_counts(visible)
     return visible, has_more
+
+
+def _build_feed_base_query(
+    mode: str,
+    category_name: str | None = None,
+    subcategory_name: str | None = None,
+):
+    if mode == "memes":
+        base_query = approved_jokes_query().filter_by(is_meme=True)
+    elif mode == "clips":
+        base_query = approved_jokes_query().filter_by(is_clip=True)
+    else:
+        base_query = approved_jokes_query().filter_by(is_meme=False, is_clip=False)
+
+    if category_name:
+        category = Category.query.filter_by(name=category_name).first()
+        if category:
+            base_query = base_query.filter_by(category_id=category.id)
+    if subcategory_name:
+        sub = Subcategory.query.filter_by(name=subcategory_name).first()
+        if sub:
+            base_query = base_query.filter_by(subcategory_id=sub.id)
+    return base_query
 
 
 def feed_relationships():
@@ -1168,6 +1193,72 @@ def clip_file(filename):
 @main_bp.route("/clip_thumbs/<path:filename>")
 def clip_thumb(filename):
     return send_from_directory(current_app.config["CLIP_THUMBS_FOLDER"], filename)
+
+
+@main_bp.route("/api/feed/more")
+def feed_more():
+    """Return the next slice of feed cards as an HTML fragment inside JSON."""
+    mode = (request.args.get("mode") or "jokes").strip().lower()
+    if mode not in ("jokes", "memes", "clips"):
+        mode = "jokes"
+
+    time_range = (request.args.get("range") or "all").strip().lower()
+    if time_range not in ("today", "week", "month", "all"):
+        time_range = "all"
+
+    sort = resolve_feed_sort()
+    category_name = request.args.get("category") or None
+    subcategory_name = request.args.get("subcategory") or None
+
+    try:
+        offset = max(0, int(request.args.get("offset", 0)))
+    except (TypeError, ValueError):
+        offset = 0
+    try:
+        limit = int(request.args.get("limit", FEED_PAGE_SIZE))
+    except (TypeError, ValueError):
+        limit = FEED_PAGE_SIZE
+    limit = max(1, min(limit, FEED_PAGE_SIZE))
+
+    remaining = max(0, FEED_MAX_SHOW - offset)
+    if remaining <= 0:
+        resp = jsonify({
+            "ok": True,
+            "html": "",
+            "count": 0,
+            "next_offset": offset,
+            "has_more": False,
+        })
+        resp.headers["Cache-Control"] = "private, no-store"
+        return resp
+
+    batch_limit = min(limit, remaining)
+    base_query = _build_feed_base_query(mode, category_name, subcategory_name)
+    query = apply_time_filter(base_query, time_range)
+    jokes, has_more_rows = fetch_feed_jokes(query, sort, batch_limit, offset=offset)
+    vote_map = feed_vote_map(jokes)
+    vote_tallies = feed_vote_tallies(jokes)
+
+    html = render_template(
+        "_feed_cards.html",
+        jokes=jokes,
+        mode=mode,
+        vote_map=vote_map,
+        vote_tallies=vote_tallies,
+        eager_first_n=0,
+    )
+    next_offset = offset + len(jokes)
+    has_more = bool(has_more_rows and next_offset < FEED_MAX_SHOW)
+
+    resp = jsonify({
+        "ok": True,
+        "html": html,
+        "count": len(jokes),
+        "next_offset": next_offset,
+        "has_more": has_more,
+    })
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @main_bp.route("/")
