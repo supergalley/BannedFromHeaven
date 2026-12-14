@@ -4,6 +4,7 @@ import base64
 import bleach
 import os
 import secrets
+import shutil
 import subprocess
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -362,6 +363,16 @@ def process_meme_image(file_storage):
     return filename
 
 
+def _low_priority_cmd(cmd: list[str]) -> list[str]:
+    """Prefix heavy background commands (ffmpeg) with low CPU and I/O priority."""
+    prefix: list[str] = []
+    if shutil.which("ionice"):
+        prefix.extend(["ionice", "-c", "2", "-n", "7"])
+    if shutil.which("nice"):
+        prefix.extend(["nice", "-n", "19"])
+    return prefix + list(cmd)
+
+
 def process_clip_video(file_storage, max_seconds=None, max_mb=None):
     if max_seconds is None:
         max_seconds = get_max_clip_length_seconds()
@@ -437,7 +448,9 @@ def process_clip_video(file_storage, max_seconds=None, max_mb=None):
     ]
 
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=180)
+        r = subprocess.run(
+            _low_priority_cmd(cmd), capture_output=True, text=True, check=True, timeout=180
+        )
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
         # Clean up temp input
         try:
@@ -464,7 +477,9 @@ def process_clip_video(file_storage, max_seconds=None, max_mb=None):
         thumb_path,
     ]
     try:
-        subprocess.run(thumb_cmd, capture_output=True, text=True, check=True, timeout=30)
+        subprocess.run(
+            _low_priority_cmd(thumb_cmd), capture_output=True, text=True, check=True, timeout=30
+        )
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
         thumb_name = None  # not fatal
 

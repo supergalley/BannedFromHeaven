@@ -176,6 +176,8 @@ services:
     image: bannedfromheaven:latest
     container_name: bannedfromheaven_processor
     restart: unless-stopped
+    cpus: 1.5
+    cpu_shares: 128
     # This assumes we add app/upload_worker.py and expose a tiny web server on 8080
     command: ["python", "-m", "app.upload_worker"]
     environment:
