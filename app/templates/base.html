@@ -2356,6 +2356,15 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  function setSessionCookie(name, value) {
+    const secure = location.protocol === "https:" ? "; Secure" : "";
+    document.cookie =
+      name + "=" + encodeURIComponent(value) +
+      "; Path=/" +
+      "; SameSite=Lax" +
+      secure;
+  }
+
   const sel = document.querySelector('select[data-sticky-range="feed_range"]');
   if (sel) {
     const key = "feed_range";
@@ -2363,24 +2372,32 @@ document.addEventListener("DOMContentLoaded", () => {
     const url = new URL(window.location.href);
     const allowed = new Set(Array.from(sel.options).map(o => o.value));
     const urlRange = url.searchParams.get("range");
-    // If URL has a valid range, treat it as current and remember it.
+    // If URL has a valid range, treat it as current and remember it in both
+    // sessionStorage and a session cookie so the server renders it directly.
     if (urlRange && allowed.has(urlRange)) {
       sessionStorage.setItem(key, urlRange);
+      setSessionCookie(key, urlRange);
       if (sessionStorage.getItem(modifiedKey) === "true") {
         sel.classList.add("user-modified-range");
       }
     } else {
-      // No range in URL: if user previously chose one, redirect once to include it.
+      // No range in URL: server already honours the feed_range session cookie.
+      // Only redirect once if an existing tab had sessionStorage before the cookie was set.
       const saved = sessionStorage.getItem(key);
       if (saved && allowed.has(saved)) {
-        url.searchParams.set("range", saved);
-        // Preserve current sort preference in the redirect URL when known
-        const sortCookie = (getCookie("feed_sort") || "").toLowerCase();
-        if (sortAllowed.has(sortCookie) && !url.searchParams.get("sort")) {
-          url.searchParams.set("sort", sortCookie);
+        setSessionCookie(key, saved);
+        if (sessionStorage.getItem(modifiedKey) === "true") {
+          sel.classList.add("user-modified-range");
         }
-        window.location.replace(url.toString());
-        return; // redirecting, so stop here
+        if (sel.value !== saved) {
+          url.searchParams.set("range", saved);
+          const sortCookie = (getCookie("feed_sort") || "").toLowerCase();
+          if (sortAllowed.has(sortCookie) && !url.searchParams.get("sort")) {
+            url.searchParams.set("sort", sortCookie);
+          }
+          window.location.replace(url.toString());
+          return; // redirecting once to sync pre-existing sessionStorage
+        }
       }
     }
     // Always bind change handler so updates keep working forever.
@@ -2389,6 +2406,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!allowed.has(v)) return;
       sessionStorage.setItem(key, v);
       sessionStorage.setItem(modifiedKey, "true");
+      setSessionCookie(key, v);
       sel.classList.add("user-modified-range");
       // Keep your existing behaviour: submit GET form so server renders correct list
       sel.form && sel.form.submit();

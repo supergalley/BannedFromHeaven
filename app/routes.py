@@ -739,8 +739,23 @@ def apply_time_filter(query, time_range: str):
 FEED_SORT_COOKIE = "feed_sort"
 FEED_SORT_MAX_AGE = 60 * 60 * 24 * 365  # 1 year
 VALID_FEED_SORTS = frozenset({"best", "newest"})
+FEED_RANGE_COOKIE = "feed_range"
+VALID_FEED_RANGES = frozenset({"today", "week", "month", "all"})
 FEED_PAGE_SIZE = 50
 FEED_MAX_SHOW = 2000  # hard cap so "More..." can't pull the whole DB by accident
+
+
+def resolve_feed_range() -> str | None:
+    """
+    Prefer ?range=…, else session feed_range cookie, else None (auto-widen).
+    """
+    val = (request.args.get("range") or "").strip().lower()
+    if val in VALID_FEED_RANGES:
+        return val
+    val = (request.cookies.get(FEED_RANGE_COOKIE) or "").strip().lower()
+    if val in VALID_FEED_RANGES:
+        return val
+    return None
 
 
 def resolve_feed_sort() -> str:
@@ -961,6 +976,16 @@ def render_feed(template_name: str, *, sort: str, **context):
         httponly=False,
         path="/",
     )
+    url_range = (request.args.get("range") or "").strip().lower()
+    if url_range in VALID_FEED_RANGES:
+        resp.set_cookie(
+            FEED_RANGE_COOKIE,
+            url_range,
+            samesite="Lax",
+            secure=True,
+            httponly=False,
+            path="/",
+        )
     return resp
 
 
@@ -1271,10 +1296,8 @@ def index():
     else:
         pv.count += 1
     db.session.commit()
-    # Query params
-    requested_range = request.args.get(
-        "range", None
-    )  # 'today', 'week', 'month', 'all' or None
+    # Query params (with session-cookie fallback to avoid client double-load)
+    requested_range = resolve_feed_range()
     category_name = request.args.get("category", None)  # e.g. "Sex n Shit", "Wordplay"
     subcategory_name = request.args.get("subcategory", None)
     sort = resolve_feed_sort()
@@ -1329,10 +1352,8 @@ def index():
 
 @main_bp.route("/memes")
 def memes():
-    # Query params
-    requested_range = request.args.get(
-        "range", None
-    )  # 'today', 'week', 'month', 'all' or None
+    # Query params (with session-cookie fallback to avoid client double-load)
+    requested_range = resolve_feed_range()
     category_name = request.args.get("category", None)
     subcategory_name = request.args.get("subcategory", None)
     sort = resolve_feed_sort()
@@ -1384,7 +1405,7 @@ def memes():
 
 @main_bp.route("/clips")
 def clips():
-    requested_range = request.args.get("range", None)
+    requested_range = resolve_feed_range()
     category_name = request.args.get("category", None)
     subcategory_name = request.args.get("subcategory", None)
     sort = resolve_feed_sort()
@@ -1449,10 +1470,7 @@ def search():
     """Search jokes/memes by time range, date range, category/categories, score, username and keyword."""
 
     # Inputs
-    time_range = request.args.get("range", "today")
-    valid_ranges = {"today", "week", "month", "all"}
-    if time_range not in valid_ranges:
-        time_range = "today"
+    time_range = resolve_feed_range() or "today"
 
     search_type = request.args.get("type", "all")  # all|jokes|memes
     # NEW: multi-category selection (comma-separated ids)
