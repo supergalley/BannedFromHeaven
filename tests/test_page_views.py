@@ -111,6 +111,25 @@ class PageViewBufferTest(unittest.TestCase):
         self.assertEqual(flush_page_views("index"), 2)
         self.assertEqual(self._db_count(), 103)
 
+    def test_initial_write_failure_retains_first_visit_for_retry(self):
+        # Cold buffer: first visit's DB write fails -> must NOT be dropped
+        with patch("app.page_views._db_atomic_add", side_effect=RuntimeError("locked")):
+            self.assertEqual(record_page_view("index", batch_size=20), 1)
+        self.assertEqual(self._db_count(), 100)
+
+        # Second visit succeeds -> flushes BOTH visit #1 and visit #2 (+2 total)
+        self.assertEqual(record_page_view("index", batch_size=20), 102)
+        self.assertEqual(self._db_count(), 102)
+
+        # Also verify explicit flush recovers multiple failed initial visits
+        reset_page_view_buffer()
+        with patch("app.page_views._db_atomic_add", side_effect=RuntimeError("locked")):
+            self.assertEqual(record_page_view("index", batch_size=20), 1)
+            self.assertEqual(record_page_view("index", batch_size=20), 2)
+        self.assertEqual(self._db_count(), 102)
+        self.assertEqual(flush_page_views("index"), 2)
+        self.assertEqual(self._db_count(), 104)
+
     def test_rollback_switch_writes_immediately(self):
         with patch.dict(app.config, PAGEVIEW_BUFFER_ENABLED=False):
             self.assertEqual(record_page_view("index"), 101)

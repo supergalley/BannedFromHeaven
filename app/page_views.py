@@ -83,22 +83,24 @@ def record_page_view(
     db_uri = current_app.config.get("SQLALCHEMY_DATABASE_URI", "")
     key = (db_uri, page)
     now = clock()
-    delta_to_flush = 0
-    seed_needed = False
 
     with _lock:
         entry = _state.get(key)
         if entry is None:
-            seed_needed = True
-            delta_to_flush = 1
-        else:
-            entry["pending"] += 1
-            if entry["pending"] >= batch_size or (now - entry["last_flush"]) >= flush_interval:
-                delta_to_flush = entry["pending"]
-                entry["pending"] = 0
-                entry["last_flush"] = now
-            else:
-                return entry["base"] + entry["pending"]
+            entry = {"base": None, "pending": 0, "last_flush": now, "flushing": False}
+            _state[key] = entry
+        entry["pending"] += 1
+        should_flush = not entry["flushing"] and (
+            entry["base"] is None
+            or entry["pending"] >= batch_size
+            or (now - entry["last_flush"]) >= flush_interval
+        )
+        if not should_flush:
+            return (entry["base"] or 0) + entry["pending"]
+        delta_to_flush = entry["pending"]
+        entry["pending"] = 0
+        entry["last_flush"] = now
+        entry["flushing"] = True
 
     try:
         total = _db_atomic_add(page, delta_to_flush)
@@ -106,18 +108,21 @@ def record_page_view(
         log.warning("page_views flush skipped for %s (delta=%s)", page, delta_to_flush, exc_info=True)
         with _lock:
             entry = _state.get(key)
-            if entry is not None:
+            if entry is None:
+                entry = {"base": None, "pending": delta_to_flush, "last_flush": now, "flushing": False}
+                _state[key] = entry
+            else:
                 entry["pending"] += delta_to_flush
-                return entry["base"] + entry["pending"]
-            return delta_to_flush
+                entry["flushing"] = False
+            return (entry["base"] or 0) + entry["pending"]
 
     with _lock:
         entry = _state.get(key)
-        if entry is None or seed_needed:
-            extra = 0 if entry is None else entry["pending"]
-            _state[key] = {"base": total, "pending": extra, "last_flush": now}
-            return total + extra
+        if entry is None:
+            _state[key] = {"base": total, "pending": 0, "last_flush": now, "flushing": False}
+            return total
         entry["base"] = total
+        entry["flushing"] = False
         return total + entry["pending"]
 
 
