@@ -319,6 +319,7 @@
 {% endblock %}
 {% block scripts %}
   {{ super() }}
+  <script src="https://cdn.jsdelivr.net/npm/axios@1.7.2/dist/axios.min.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', function () {
       // Vote UI is handled by shared script in base.html (tap +1 / hold +2)
