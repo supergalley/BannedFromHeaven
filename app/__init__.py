@@ -124,6 +124,7 @@ def create_app():
     app.config["CSRF_MASK_TOKENS"] = True
     app.config["HTML_COMPRESSION_ENABLED"] = _env_bool("BFH_HTML_COMPRESSION", default=True)
     app.config["PUBLIC_CACHE_ENABLED"] = _env_bool("BFH_PUBLIC_CACHE", default=True)
+    app.config["PAGEVIEW_BUFFER_ENABLED"] = _env_bool("BFH_PAGEVIEW_BUFFER", default=True)
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     # Read env (support BOTH your old compose names and the new stack names)
     domain = _getenv("DOMAIN", "domain", default="").strip()
@@ -719,6 +720,9 @@ def create_app():
 
     from .user_display import register_user_display
     register_user_display(app)
+
+    from .page_views import register_page_view_shutdown
+    register_page_view_shutdown(app)
 
     @app.before_request
     def record_user_activity():

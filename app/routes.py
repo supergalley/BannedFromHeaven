@@ -1288,14 +1288,10 @@ def feed_more():
 
 @main_bp.route("/")
 def index():
-    # --- Page view counter (persistent) ---
-    pv = PageView.query.filter_by(page="index").first()
-    if pv is None:
-        pv = PageView(page="index", count=1)
-        db.session.add(pv)
-    else:
-        pv.count += 1
-    db.session.commit()
+    # --- Page view counter (coalesced persistent counter) ---
+    from .page_views import record_page_view
+
+    page_views = record_page_view("index")
     # Query params (with session-cookie fallback to avoid client double-load)
     requested_range = resolve_feed_range()
     category_name = request.args.get("category", None)  # e.g. "Sex n Shit", "Wordplay"
@@ -1339,7 +1335,7 @@ def index():
         settings=settings,
         vote_map=vote_map,
         vote_tallies=vote_tallies,
-        page_views=pv.count,
+        page_views=page_views,
         show=show,
         has_more=has_more,
         page_size=FEED_PAGE_SIZE,
