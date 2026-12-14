@@ -24,8 +24,8 @@ services:
       UPLOADS_SHARED_SECRET: "${UPLOADS_SHARED_SECRET}"
       BFH_EMBED_PROXY_URL: "${BFH_EMBED_PROXY_URL:-http://192.168.4.1:18765/embed}"
       BFH_EMBED_PROXY_SECRET: "${UPLOADS_SHARED_SECRET}"
-      BFH_MBED_PATH: "/data/jokes.mbed"
-      BFH_MEME_MBED_PATH: "/data/memes.mbed"
+      BFH_MBED_PATH: "/hostdata/jokes.mbed"
+      BFH_MEME_MBED_PATH: "/hostdata/memes.mbed"
       BFH_EMBED_OUTBOX: "/data/embed_outbox"
       MAIL_SMTP_HOST: "${MAIL_SMTP_HOST:-mail.supergalley.com}"
       MAIL_SMTP_PORT: "${MAIL_SMTP_PORT:-25}"
@@ -39,8 +39,8 @@ services:
       - /home/supergalley/docker/BannedFromHeaven/data/clip_thumbs:/jokes/data/clip_thumbs:rw
       - /home/supergalley/docker/BannedFromHeaven/data/quarantine:/jokes/data/quarantine:rw
       - /home/supergalley/docker/BannedFromHeaven/data/jokes.db:/data/jokes.db:rw
-      - /home/supergalley/docker/BannedFromHeaven/data/jokes.mbed:/data/jokes.mbed:ro
-      - /home/supergalley/docker/BannedFromHeaven/data/memes.mbed:/data/memes.mbed:rw
+      # Directory mount avoids stale single-file inodes when rsync replaces jokes.mbed/memes.mbed
+      - /home/supergalley/docker/BannedFromHeaven/data:/hostdata:rw
       - /home/supergalley/docker/BannedFromHeaven/data/embed_outbox:/data/embed_outbox:rw
       - /home/supergalley/docker/BannedFromHeaven/banning.log:/data/banning.log:rw
       - /home/supergalley/docker/BannedFromHeaven/data/tusd:/tusd:rw

@@ -17,6 +17,7 @@ log = logging.getLogger(__name__)
 
 MBED_CANDIDATES = (
     os.environ.get("BFH_MBED_PATH"),
+    "/hostdata/jokes.mbed",
     "/data/jokes.mbed",
     "/jokes/data/jokes.mbed",
     str(Path(__file__).resolve().parent.parent / "data" / "jokes.mbed"),
@@ -24,6 +25,7 @@ MBED_CANDIDATES = (
 
 MEME_MBED_CANDIDATES = (
     os.environ.get("BFH_MEME_MBED_PATH"),
+    "/hostdata/memes.mbed",
     "/data/memes.mbed",
     "/jokes/data/memes.mbed",
     str(Path(__file__).resolve().parent.parent / "data" / "memes.mbed"),
