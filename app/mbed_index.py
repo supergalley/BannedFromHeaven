@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import json
 import math
+import mmap
 import os
 import struct
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -190,19 +192,88 @@ def top_k(
     exclude_ids: set[int] | None = None,
 ) -> list[tuple[int, float]]:
     """Return [(joke_id, cosine), ...] best first. Vectors in file are L2-normed."""
-    q = l2_normalize(query)
+    q = tuple(l2_normalize(query))
     if data["d"] and len(q) != data["d"]:
         raise ValueError(f"query dim {len(q)} != index dim {data['d']}")
     exclude = exclude_ids or set()
+    sumprod = math.sumprod
     scored: list[tuple[int, float]] = []
     for jid, vec in zip(data["ids"], data["vectors"]):
         if jid in exclude:
             continue
         # both unit → cosine = dot
-        s = 0.0
-        for a, b in zip(q, vec):
-            s += a * b
+        s = sumprod(q, vec)
         if s >= min_score:
             scored.append((int(jid), float(s)))
+    scored.sort(key=lambda t: t[1], reverse=True)
+    return scored[:k]
+
+
+def top_k_file(
+    path: Path | str,
+    query: list[float],
+    *,
+    k: int = 8,
+    min_score: float = 0.72,
+    exclude_ids: set[int] | None = None,
+) -> list[tuple[int, float]]:
+    """Stream/mmap .mbed directly without materialising Python float lists."""
+    path = Path(path)
+    q = tuple(l2_normalize(query))
+    exclude = exclude_ids or set()
+    sumprod = math.sumprod
+
+    with path.open("rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        if size < HEADER_STRUCT.size:
+            raise ValueError("truncated mbed header")
+        with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+            magic, version, n, d = HEADER_STRUCT.unpack_from(mm, 0)
+            if magic != MAGIC:
+                raise ValueError(f"bad magic {magic!r}")
+            if version != VERSION:
+                raise ValueError(f"unsupported mbed version {version}")
+            off = HEADER_STRUCT.size
+            if off + 2 > size:
+                raise ValueError("truncated mbed header")
+            (model_len,) = struct.unpack_from("<H", mm, off)
+            off += 2 + model_len
+            if off + 8 > size:
+                raise ValueError("truncated mbed header")
+            off += 8  # created timestamp
+            if n == 0 or d == 0:
+                return []
+            if len(q) != d:
+                raise ValueError(f"query dim {len(q)} != index dim {d}")
+            ids_bytes = 4 * n
+            vec_bytes = 4 * n * d
+            vec_off = off + ids_bytes
+            if vec_off + vec_bytes > size:
+                raise ValueError("truncated vector payload")
+            ids = struct.unpack_from(f"<{n}I", mm, off)
+            scored: list[tuple[int, float]] = []
+            raw_mv = memoryview(mm)[vec_off : vec_off + vec_bytes]
+            try:
+                if sys.byteorder == "little":
+                    vecs = raw_mv.cast("f")
+                    try:
+                        for i, jid in enumerate(ids):
+                            if jid in exclude:
+                                continue
+                            s = sumprod(q, vecs[i * d : (i + 1) * d])
+                            if s >= min_score:
+                                scored.append((int(jid), float(s)))
+                    finally:
+                        vecs.release()
+                else:
+                    row_struct = struct.Struct(f"<{d}f")
+                    for jid, row in zip(ids, row_struct.iter_unpack(raw_mv)):
+                        if jid in exclude:
+                            continue
+                        s = sumprod(q, row)
+                        if s >= min_score:
+                            scored.append((int(jid), float(s)))
+            finally:
+                raw_mv.release()
     scored.sort(key=lambda t: t[1], reverse=True)
     return scored[:k]

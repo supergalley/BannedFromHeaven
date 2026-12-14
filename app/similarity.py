@@ -11,7 +11,7 @@ import urllib.request
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from .mbed_index import read_mbed, top_k as mbed_top_k
+from .mbed_index import top_k_file as mbed_top_k_file
 
 log = logging.getLogger(__name__)
 
@@ -191,18 +191,13 @@ def mbed_score_hits(
     path = mbed_path()
     if not path:
         return []
-    try:
-        data = read_mbed(path)
-    except Exception as e:
-        log.warning("mbed read failed: %s", e)
-        return []
     vec = remote_embed(normalize(body)[:2000] or body[:2000])
     if not vec:
         return []
     try:
-        return mbed_top_k(data, vec, k=limit, min_score=min_score)
+        return mbed_top_k_file(path, vec, k=limit, min_score=min_score)
     except Exception as e:
-        log.warning("mbed top_k failed: %s", e)
+        log.warning("mbed top_k_file failed: %s", e)
         return []
 
 
@@ -367,13 +362,8 @@ def find_similar_memes(
     path = meme_mbed_path()
     if not path:
         return []
-    try:
-        data = read_mbed(path)
-    except Exception as e:
-        log.warning("meme mbed read failed: %s", e)
-        return []
 
-    # Get visual embedding via remote proxy
+    # Get visual embedding via remote proxy before opening the .mbed file
     vec = None
     if image_url:
         vec = remote_embed_image(url=image_url)
@@ -390,9 +380,9 @@ def find_similar_memes(
         return []
 
     try:
-        hits = mbed_top_k(data, vec, k=limit, min_score=min_score)
+        hits = mbed_top_k_file(path, vec, k=limit, min_score=min_score)
     except Exception as e:
-        log.warning("meme mbed top_k failed: %s", e)
+        log.warning("meme mbed top_k_file failed: %s", e)
         return []
 
     if not hits:
