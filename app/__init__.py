@@ -125,6 +125,7 @@ def create_app():
     app.config["HTML_COMPRESSION_ENABLED"] = _env_bool("BFH_HTML_COMPRESSION", default=True)
     app.config["PUBLIC_CACHE_ENABLED"] = _env_bool("BFH_PUBLIC_CACHE", default=True)
     app.config["PAGEVIEW_BUFFER_ENABLED"] = _env_bool("BFH_PAGEVIEW_BUFFER", default=True)
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 86400
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     # Read env (support BOTH your old compose names and the new stack names)
     domain = _getenv("DOMAIN", "domain", default="").strip()
