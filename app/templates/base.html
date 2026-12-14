@@ -585,7 +585,42 @@
     touch-action: manipulation;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
     -webkit-user-select: none;
+  }
+  .vote-btn[data-dir="up"] {
+    /* Stop mobile Safari/Chrome from turning a 2s hold into a scroll/callout pointercancel */
+    touch-action: none;
+  }
+  .vote-btn.vote-pending {
+    opacity: 0.6;
+    transform: scale(0.92);
+    transition: transform 0.1s ease, opacity 0.1s ease;
+  }
+  #bfh-vote-error-toast {
+    background: #241215;
+    border: 1px solid #ff5a5f;
+    border-radius: 10px;
+    bottom: max(1.25rem, env(safe-area-inset-bottom, 1rem));
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    color: #fff;
+    cursor: pointer;
+    font-size: 0.92rem;
+    left: 50%;
+    max-width: min(92vw, 380px);
+    opacity: 0;
+    padding: 0.65rem 1rem;
+    pointer-events: none;
+    position: fixed;
+    text-align: center;
+    transform: translate(-50%, 10px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    z-index: 4000;
+  }
+  #bfh-vote-error-toast.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(-50%, 0);
   }
   .vote-btn.vote-disabled,
   .vote-disabled {
@@ -1920,12 +1955,43 @@ document.addEventListener("DOMContentLoaded", function () {
 </script>
 
 <script>
-/* Shared vote UI: tap 🔥 = +1, hold 2–4s then release = 💥 (+2); 💩 is always -1.
+/* Shared vote UI: tap 🔥 = +1, hold 2s = auto-fires 💥 (+2); 💩 is always -1.
    Own-joke buttons should not use .vote-btn (server also rejects). */
 (function () {
   const HOLD_MIN_MS = 2000;
-  const HOLD_MAX_MS = 4000;
+  const DRAG_CANCEL_PX = 36;
+  const VOTE_TIMEOUT_MS = 12000;
+  const ERROR_TOAST_MS = 3000;
   const voteInFlight = new Set();
+  let errorToastEl = null;
+  let errorToastTimer = null;
+
+  function showVoteError(message, durationMs) {
+    const text = String(message || 'Vote failed — please try again.');
+    if (!errorToastEl) {
+      errorToastEl = document.getElementById('bfh-vote-error-toast');
+    }
+    if (!errorToastEl && document.body) {
+      errorToastEl = document.createElement('div');
+      errorToastEl.id = 'bfh-vote-error-toast';
+      errorToastEl.setAttribute('role', 'alert');
+      errorToastEl.setAttribute('aria-live', 'assertive');
+      errorToastEl.addEventListener('click', () => {
+        if (errorToastTimer) { clearTimeout(errorToastTimer); errorToastTimer = null; }
+        errorToastEl.classList.remove('is-visible');
+      });
+      document.body.appendChild(errorToastEl);
+    }
+    if (!errorToastEl) return;
+    errorToastEl.textContent = '⚠️ ' + text;
+    errorToastEl.classList.add('is-visible');
+    if (errorToastTimer) clearTimeout(errorToastTimer);
+    errorToastTimer = setTimeout(() => {
+      errorToastTimer = null;
+      if (errorToastEl) errorToastEl.classList.remove('is-visible');
+    }, durationMs || ERROR_TOAST_MS);
+  }
+  window.showVoteError = showVoteError;
 
   function applyVoteUI(jokeId, userVote, score, tallies) {
     const upBtn = document.querySelector(`.vote-btn[data-id="${jokeId}"][data-dir="up"]`);
@@ -1936,6 +2002,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     if (upBtn) {
       const canDouble = upBtn.dataset.double === '1';
+      upBtn.classList.remove('vote-charging', 'vote-charged', 'vote-charge-expired');
       upBtn.classList.toggle('voted-up', userVote === 1);
       upBtn.classList.toggle('voted-up-2', userVote === 2);
       // Preserve charge-ring child if present; only replace text nodes / set textContent carefully
@@ -1943,11 +2010,11 @@ document.addEventListener("DOMContentLoaded", function () {
       upBtn.textContent = userVote === 2 ? '💥' : '🔥';
       if (ring) upBtn.appendChild(ring);
       if (userVote === 2) {
-        upBtn.setAttribute('title', 'Super-like 💥 (+2) — tap to clear');
+        upBtn.setAttribute('title', 'Super-like 💥 (+2) — tap to downgrade or hold 2s to clear');
       } else if (userVote === 1) {
-        upBtn.setAttribute('title', canDouble ? 'Liked 🔥 — hold 2–4s for 💥, tap to clear' : 'Liked 🔥 — tap to clear');
+        upBtn.setAttribute('title', canDouble ? 'Liked 🔥 — hold 2s for 💥, tap to clear' : 'Liked 🔥 — tap to clear');
       } else {
-        upBtn.setAttribute('title', canDouble ? 'Tap for 🔥 · hold 2–4s for 💥' : 'Upvote 🔥');
+        upBtn.setAttribute('title', canDouble ? 'Tap for 🔥 · hold 2s for 💥' : 'Upvote 🔥');
       }
     }
     if (downBtn) {
@@ -2083,6 +2150,9 @@ document.addEventListener("DOMContentLoaded", function () {
   function setButtonsBusy(id, busy) {
     document.querySelectorAll(`.vote-btn[data-id="${id}"]`).forEach(b => {
       b.style.pointerEvents = busy ? 'none' : '';
+      b.classList.toggle('vote-pending', !!busy);
+      if (busy) b.setAttribute('aria-busy', 'true');
+      else b.removeAttribute('aria-busy');
     });
   }
 
@@ -2092,25 +2162,65 @@ document.addEventListener("DOMContentLoaded", function () {
     setButtonsBusy(id, true);
     const body = { direction: direction };
     if (direction === 'up') body.strength = strength || 1;
+    const controller = (typeof AbortController === 'function') ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), VOTE_TIMEOUT_MS) : null;
     return fetch(`/api/jokes/${id}/vote`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
       body: JSON.stringify(body),
+      signal: controller ? controller.signal : undefined,
     })
       .then(async r => {
+        const contentType = (r.headers.get('content-type') || '').toLowerCase();
+        const isJson = contentType.includes('application/json');
         let data = {};
-        try { data = await r.json(); } catch (_) {}
+        if (isJson) {
+          try { data = await r.json(); } catch (_) {}
+        }
+        if (r.status === 401 || r.redirected || (!isJson && r.ok)) {
+          showVoteError(data.error || 'Session expired — please refresh or log in again.');
+          return;
+        }
         if (!r.ok) {
-          console.error(data.error || ('vote failed: ' + r.status));
+          let msg = data.error;
+          if (!msg) {
+            if (r.status === 400) msg = 'Security token expired — refresh the page and try again.';
+            else if (r.status === 503) msg = 'Server busy — please try again.';
+            else msg = 'Vote failed (HTTP ' + r.status + ') — please try again.';
+          }
+          console.error('vote failed:', r.status, msg);
+          showVoteError(msg);
+          return;
+        }
+        if (typeof data.score !== 'number') {
+          showVoteError('Vote failed — unexpected server response.');
           return;
         }
         applyVoteUI(id, data.user_vote ?? 0, data.score, data.tallies);
         invalidateVotersCache(id);
       })
-      .catch(err => console.error(err))
+      .catch(err => {
+        console.error('vote error:', err);
+        if (err && err.name === 'AbortError') {
+          showVoteError('Vote timed out — please try again.');
+        } else {
+          showVoteError('Network error — vote not saved.');
+        }
+      })
       .finally(() => {
+        if (timeoutId) clearTimeout(timeoutId);
         voteInFlight.delete(id);
         setButtonsBusy(id, false);
+        const upBtn = document.querySelector(`.vote-btn[data-id="${id}"][data-dir="up"]`);
+        if (upBtn) {
+          clearChargeUI(upBtn);
+          upBtn.textContent = upBtn.classList.contains('voted-up-2') ? '💥' : '🔥';
+        }
       });
   }
 
@@ -2135,25 +2245,78 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
 
-      // Up: optional hold for +2 (only when data-double="1", jokes from 24/07/2026 18:20 UK)
+      // Up: tap = +1, hold 2s = auto-fires +2 (when data-double="1").
+      // Uses window-level pointer listeners instead of setPointerCapture/lostpointercapture
+      // so mobile Safari/Chrome never silently drops taps or holds.
       const canDouble = () => btn.dataset.double === '1';
       if (!btn.getAttribute('title')) {
-        btn.setAttribute('title', canDouble() ? 'Tap for +1 · hold 2–4s for +2' : 'Upvote (+1)');
+        btn.setAttribute('title', canDouble() ? 'Tap for 🔥 · hold 2s for 💥' : 'Upvote 🔥');
       }
 
-      let pressStart = 0;
       let activePointer = null;
-      let armed = false; // true once press starts on this button
+      let armed = false;
+      let autoFired = false;
+      let startX = 0;
+      let startY = 0;
+      let lastPointerHandledAt = 0;
+
+      const detachWindowListeners = () => {
+        window.removeEventListener('pointermove', onWindowMove);
+        window.removeEventListener('pointerup', onWindowUp);
+        window.removeEventListener('pointercancel', onWindowCancel);
+        window.removeEventListener('blur', onWindowCancel);
+      };
+
+      const resetPress = () => {
+        armed = false;
+        activePointer = null;
+        detachWindowListeners();
+        clearChargeUI(btn);
+      };
+
+      const onWindowMove = (e) => {
+        if (!armed || e.pointerId !== activePointer) return;
+        const dist = Math.hypot((e.clientX || 0) - startX, (e.clientY || 0) - startY);
+        if (dist > DRAG_CANCEL_PX) {
+          resetPress();
+        }
+      };
+
+      const onWindowUp = (e) => {
+        if (activePointer !== null && e.pointerId !== activePointer) return;
+        lastPointerHandledAt = Date.now();
+        const shouldTapVote = armed && !autoFired;
+        resetPress();
+        if (shouldTapVote) {
+          sendVote(btn.dataset.id, 'up', 1);
+        }
+      };
+
+      const onWindowCancel = (e) => {
+        if (e && e.pointerId !== undefined && activePointer !== null && e.pointerId !== activePointer) return;
+        if (armed || autoFired) {
+          lastPointerHandledAt = Date.now();
+          resetPress();
+        }
+      };
 
       const onDown = (e) => {
-        if (e.button != null && e.button !== 0) return;
-        if (voteInFlight.has(btn.dataset.id)) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (armed || voteInFlight.has(btn.dataset.id)) return;
         armed = true;
+        autoFired = false;
         activePointer = e.pointerId;
-        pressStart = Date.now();
-        try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+        startX = e.clientX || 0;
+        startY = e.clientY || 0;
+        lastPointerHandledAt = Date.now();
         clearChargeUI(btn);
-        // Charge animation only when double-upvote is allowed for this joke
+
+        window.addEventListener('pointermove', onWindowMove);
+        window.addEventListener('pointerup', onWindowUp);
+        window.addEventListener('pointercancel', onWindowCancel);
+        window.addEventListener('blur', onWindowCancel);
+
+        // Charge animation & auto-fire at 2s when double-upvote is allowed
         if (canDouble()) {
           const ring = document.createElement('span');
           ring.className = 'vote-charge-ring';
@@ -2161,44 +2324,35 @@ document.addEventListener("DOMContentLoaded", function () {
           btn.appendChild(ring);
           btn.classList.add('vote-charging');
           btn._chargeTimer = setTimeout(() => {
-            btn.classList.remove('vote-charging');
-            btn.classList.add('vote-charged');
-          }, HOLD_MIN_MS);
-          btn._expireTimer = setTimeout(() => {
-            btn.classList.remove('vote-charged');
-            btn.classList.add('vote-charge-expired');
+            if (!armed) return;
+            autoFired = true;
+            armed = false;
+            lastPointerHandledAt = Date.now();
+            detachWindowListeners();
+            activePointer = null;
             const r = btn.querySelector('.vote-charge-ring');
             if (r) r.remove();
-          }, HOLD_MAX_MS);
+            btn.classList.remove('vote-charging');
+            btn.classList.add('vote-charged');
+            btn.textContent = '💥';
+            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+              try { navigator.vibrate(25); } catch (_) {}
+            }
+            sendVote(btn.dataset.id, 'up', 2);
+          }, HOLD_MIN_MS);
         }
-      };
-
-      const finish = (e, cancelled) => {
-        if (!armed) return;
-        if (activePointer != null && e.pointerId != null && e.pointerId !== activePointer) return;
-        armed = false;
-        const held = Date.now() - pressStart;
-        clearChargeUI(btn);
-        activePointer = null;
-        if (cancelled) return;
-        // 2–4s window → +2 only when allowed; otherwise always +1
-        let strength = 1;
-        if (canDouble() && held >= HOLD_MIN_MS && held <= HOLD_MAX_MS) {
-          strength = 2;
-        }
-        sendVote(btn.dataset.id, 'up', strength);
       };
 
       btn.addEventListener('pointerdown', onDown);
-      btn.addEventListener('pointerup', (e) => finish(e, false));
-      btn.addEventListener('pointercancel', (e) => finish(e, true));
-      btn.addEventListener('lostpointercapture', (e) => {
-        // If capture lost mid-hold without up, cancel charge
-        if (armed) finish(e, true);
+      // Fallback for keyboard / assistive tech / synthetic click without a recent pointer press
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (Date.now() - lastPointerHandledAt < 500) return;
+        sendVote(btn.dataset.id, 'up', 1);
       });
-      // Suppress synthetic click after pointer sequence
-      btn.addEventListener('click', (e) => e.preventDefault());
       btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      btn.addEventListener('selectstart', (e) => e.preventDefault());
+      btn.addEventListener('dragstart', (e) => e.preventDefault());
     });
   }
 

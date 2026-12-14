@@ -736,11 +736,15 @@ def create_app():
         # Conditional update keeps concurrent requests from moving activity backwards.
         from .models import User
         from sqlalchemy import or_
-        User.query.filter(
-            User.id == current_user.id,
-            or_(User.last_activity_at.is_(None), User.last_activity_at < minute),
-        ).update({User.last_activity_at: now}, synchronize_session="fetch")
-        db.session.commit()
+        from sqlalchemy.exc import OperationalError
+        try:
+            User.query.filter(
+                User.id == current_user.id,
+                or_(User.last_activity_at.is_(None), User.last_activity_at < minute),
+            ).update({User.last_activity_at: now}, synchronize_session="fetch")
+            db.session.commit()
+        except OperationalError:
+            db.session.rollback()
 
     # Ban logic
     @app.before_request

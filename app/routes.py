@@ -27,7 +27,7 @@ from functools import wraps
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from sqlalchemy import desc, or_, and_, func, case, text
 from sqlalchemy.orm import joinedload, selectinload
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm.exc import StaleDataError
 from werkzeug.utils import secure_filename
 from . import db
@@ -3000,14 +3000,15 @@ def joke_voters(joke_id):
 
 
 @main_bp.route("/api/jokes/<int:joke_id>/vote", methods=["POST"])
-@login_required
 def vote(joke_id):
     """
     Vote on a joke.
-    - up + strength 1 (tap) or 2 (hold 2–4s, only on jokes from DOUBLE_VOTE_FROM)
+    - up + strength 1 (tap) or 2 (hold 2s, only on jokes from DOUBLE_VOTE_FROM)
     - down is always -1 (never -2)
     - authors keep the automatic +1 on post, but cannot vote again later
     """
+    if not current_user.is_authenticated:
+        return jsonify({"error": "Session expired — please log in again."}), 401
     joke = Joke.query.get_or_404(joke_id)
     data = request.get_json(silent=True) or {}
     direction = data.get("direction")
@@ -3074,6 +3075,9 @@ def vote(joke_id):
         db.session.rollback()
         joke = Joke.query.get_or_404(joke_id)
         return _vote_json_response(joke)
+    except OperationalError:
+        db.session.rollback()
+        return jsonify({"error": "Server busy — please try again."}), 503
 
     return _vote_json_response(joke)
 

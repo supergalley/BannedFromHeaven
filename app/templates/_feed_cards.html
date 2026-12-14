@@ -12,7 +12,7 @@
           data-id="{{ joke.id }}"
           data-dir="up"
           data-double="{{ 1 if double_ok else 0 }}"
-          title="{{ 'Tap for 🔥 · hold 2–4s for 💥' if double_ok else 'Upvote 🔥' }}">
+          title="{{ 'Tap for 🔥 · hold 2s for 💥' if double_ok else 'Upvote 🔥' }}">
           {% if my_vote == 2 %}💥{% else %}🔥{% endif %}
         </div>
       {% else %}

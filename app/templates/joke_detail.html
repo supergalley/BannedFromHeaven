@@ -41,7 +41,7 @@
       <div class="vote-btn {% if user_vote == 1 %}voted-up{% elif user_vote == 2 %}voted-up-2{% endif %}"
            data-id="{{ joke.id }}" data-dir="up"
            data-double="{{ 1 if double_ok else 0 }}"
-           title="{{ 'Tap for 🔥 · hold 2–4s for 💥' if double_ok else 'Upvote 🔥' }}">{% if user_vote == 2 %}💥{% else %}🔥{% endif %}</div>
+           title="{{ 'Tap for 🔥 · hold 2s for 💥' if double_ok else 'Upvote 🔥' }}">{% if user_vote == 2 %}💥{% else %}🔥{% endif %}</div>
     {% else %}
       <div>🔥</div>
     {% endif %}
