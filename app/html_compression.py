@@ -52,3 +52,30 @@ def compress_public_html(response):
     response.headers.pop('ETag', None)
     response.headers.pop('Content-MD5', None)
     return response
+
+
+def compress_public_json(response):
+    """Padded gzip for explicit public feed JSON responses (no CSRF tokens)."""
+    if not current_app.config.get('HTML_COMPRESSION_ENABLED', True):
+        return response
+    if (request.method not in ('GET', 'HEAD')
+            or response.status_code != 200 or response.mimetype != 'application/json'
+            or response.direct_passthrough or response.is_streamed
+            or response.headers.get('Content-Encoding') or response.cache_control.no_transform):
+        return response
+
+    response.vary.add('Accept-Encoding')
+    response.vary.add('Cookie')
+    if request.accept_encodings.best_match(['gzip', 'identity']) != 'gzip':
+        return response
+    data = response.get_data()
+    if len(data) < MIN_BYTES:
+        return response
+    compressed = padded_gzip(data)
+    if len(compressed) >= len(data):
+        return response
+    response.set_data(compressed)
+    response.headers['Content-Encoding'] = 'gzip'
+    response.headers.pop('ETag', None)
+    response.headers.pop('Content-MD5', None)
+    return response

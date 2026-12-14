@@ -1,5 +1,7 @@
 """Incremental feed pagination ('More...') tests on disposable SQLite."""
 from datetime import datetime, timedelta
+import gzip
+import json
 import os
 import re
 import unittest
@@ -198,3 +200,34 @@ class FeedPaginationTest(unittest.TestCase):
         mhtml = rm.get_data(as_text=True)
         self.assertEqual(len(re.findall(r'loading="eager"', mhtml)), 3)
         self.assertEqual(len(re.findall(r'loading="lazy"', mhtml)), 2)
+
+    def test_api_feed_more_compresses_json_with_gzip_and_respects_negotiation(self):
+        r_plain = self.client.get(
+            "/api/feed/more?mode=jokes&range=all&sort=best&offset=0&limit=6",
+            headers={"Accept-Encoding": "identity"},
+        )
+        self.assertEqual(r_plain.status_code, 200)
+        self.assertNotIn("Content-Encoding", r_plain.headers)
+
+        r_gz = self.client.get(
+            "/api/feed/more?mode=jokes&range=all&sort=best&offset=0&limit=6",
+            headers={"Accept-Encoding": "gzip"},
+        )
+        self.assertEqual(r_gz.status_code, 200)
+        self.assertEqual(r_gz.headers.get("Content-Encoding"), "gzip")
+        self.assertIn("private", r_gz.headers.get("Cache-Control", ""))
+        self.assertIn("no-store", r_gz.headers.get("Cache-Control", ""))
+        self.assertTrue({"Accept-Encoding", "Cookie"} <= set(r_gz.vary))
+        self.assertLess(len(r_gz.data), len(r_plain.data))
+        decoded = json.loads(gzip.decompress(r_gz.data).decode("utf-8"))
+        self.assertTrue(decoded["ok"])
+        self.assertEqual(decoded["count"], 6)
+        self.assertEqual(decoded, r_plain.get_json())
+
+        # Rollback switch disables compression
+        with patch.dict(app.config, HTML_COMPRESSION_ENABLED=False):
+            r_off = self.client.get(
+                "/api/feed/more?mode=jokes&range=all&sort=best&offset=0&limit=6",
+                headers={"Accept-Encoding": "gzip"},
+            )
+            self.assertNotIn("Content-Encoding", r_off.headers)

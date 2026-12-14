@@ -1290,6 +1290,8 @@ def feed_more():
     next_offset = offset + len(jokes)
     has_more = bool(has_more_rows and next_offset < FEED_MAX_SHOW)
 
+    from .html_compression import compress_public_json
+
     resp = jsonify({
         "ok": True,
         "html": html,
@@ -1298,7 +1300,7 @@ def feed_more():
         "has_more": has_more,
     })
     resp.headers["Cache-Control"] = "private, no-store"
-    return resp
+    return compress_public_json(resp)
 
 
 @main_bp.route("/")
