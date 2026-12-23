@@ -1,2 +1,0 @@
-{% extends 'base.html' %}
-{% block content %}<div class="container py-3">{% include 'politics/_nav.html' %}<h2 class="h4">Politics reputation</h2><p>Political votes only. Normal reputation is unchanged.</p><ol>{% for user in users %}<li class="mb-2"><a href="{{ url_for('main.user_profile',username=user.username) }}">{{ user.username }}</a> <span class="badge bg-secondary">{{ user.PoliticsReputation }}</span></li>{% else %}<li>No political votes yet.</li>{% endfor %}</ol></div>{% endblock %}

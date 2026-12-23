@@ -1260,7 +1260,7 @@
                     id="user-menu-toggle"
                     title="{% if has_unseen_joke_comments %}New comments on your posts. {% endif %}{% if has_unseen_followed_comments %}New comments on followed posts.{% endif %}">
               <div class="d-flex flex-column lh-1 text-start">
-                <span class="small">{{ (current_user.username)|display_username }}</span>
+                <span class="small{% if request.blueprint == 'politics' and current_user.politics_party in politics_parties %} politics-party-{{ politics_parties[current_user.politics_party][1] }}{% endif %}">{{ (current_user.username)|display_username }}</span>
                 <span>☰</span>
               </div>
             </button>
@@ -2365,6 +2365,7 @@ document.addEventListener("DOMContentLoaded", function () {
   window.bindVoteButtons = bindVoteButtons;
 })();
 </script>
+{% if current_user.is_authenticated and (current_user.is_admin or current_user.is_moderator) %}<script src="{{ url_for('static',filename='politics-move.js',v=1) }}" defer></script>{% endif %}
 {% block scripts %}{% endblock %}
 
 {% if show_newyear_effects %}

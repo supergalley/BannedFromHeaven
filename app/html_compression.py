@@ -5,7 +5,7 @@ import secrets
 
 from flask import current_app, g, request
 
-PUBLIC_ENDPOINTS = frozenset({'main.index', 'main.memes', 'main.clips', 'main.search', 'politics.feed', 'politics.leaderboard'})
+PUBLIC_ENDPOINTS = frozenset({'main.index', 'main.memes', 'main.clips', 'main.search', 'politics.feed'})
 MIN_BYTES = 1024
 
 

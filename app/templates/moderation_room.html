@@ -152,6 +152,8 @@
   <button type="button" class="btn btn-sm btn-outline-light" id="refresh-mod-queues" data-url="{{ url_for('main.moderation_room_queues') }}">Refresh queues</button>
   <span id="mod-queue-status" class="small" role="status" aria-live="polite"></span>
 </div>
+<section class="card bg-dark border-info text-light mb-4" id="depoliticise"><div class="card-header"><h2 class="h5 mb-0">De-Politicise</h2></div><div class="card-body"><p>Review a user’s normal-site jokes, memes and clips and move political posts to Politics.</p>{% include 'politics/_depoliticise_picker.html' %}</div></section>
+
 <div class="row g-4 mb-4" id="mod-room-queues">
   <div class="col-lg-6">{{ queue_panels.review|safe }}</div>
   <div class="col-lg-6">{{ queue_panels.duplicates|safe }}</div>

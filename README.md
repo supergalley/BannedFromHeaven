@@ -299,7 +299,9 @@ Its HTTPS fixture uses a temporary default certificate; production TLS is unchan
 and `app/templates/politics/`. It shares login, account restrictions and staff
 roles. It does not use normal Joke, Vote or Comment tables, embedding files,
 duplicate queues, normal reputation, normal feed preferences or notifications.
-There is no automatic content migration or username-specific filtering.
+There is no automatic content migration or username-specific filtering. Moderators
+can explicitly move individual normal-site posts using `>Politics` or the
+De-Politicise tools in Mod Room.
 
 Production mounts `./politics:/politics`, configured by `POLITICS_ROOT`. Its
 `politics.db`, uploads, clips, thumbnails and processing temporary files all live
@@ -311,15 +313,18 @@ The main `users` table receives an additive, default-zero `PoliticsReputation`
 column (ORM attribute `politics_reputation`). Each non-self up/down vote changes
 that score by +1/-1. Repeated vote requests are idempotent. Removing a post or
 returning an edited post to review reverses its political contribution;
-approval/restoration reapplies it. `reputation` remains untouched. SQLite ATTACH
+approval/restoration reapplies it. Political voting leaves `reputation` untouched.
+An explicit moderator move subtracts the original vote sum from normal reputation
+and adds it to political reputation. SQLite ATTACH
 transactions commit vote, post score and account score together. Author/voter
 creation timestamps prevent a reused numeric user ID inheriting old content.
 
 New accounts requiring moderation enter `/politics/review`, restricted to
 moderators/admins. Staff can approve, reject or remove posts and remove comments.
 Authors can edit/remove their own posts/comments. Posts are soft-removed, with
-media access restricted to their author and staff. A separate Politics leaderboard,
-search, date/sort filters and pagination are included. Submissions accept plain
+media access restricted to their author and staff. Search, date/sort filters and
+pagination are included. The current username and political score appear at the
+top; Politics has no separate reputation leaderboard. Submissions accept plain
 text, safely processed images, and clips through the existing validated encoder.
 Political posts have an independent quota of 20/day (staff exempt); comments are
 limited to five/minute. Political clips process synchronously at low priority;
@@ -338,7 +343,36 @@ not an active/active database replication protocol.
 Rollback: revert application/configuration changes and recreate the web service.
 Keep the Politics directory and additive users column so data survives a later
 redeployment. Do not drop that column or restore an older main DB just to hide the
-section. Existing main content and scores are not migrated.
+section. Explicit moderator moves are committed data changes and are not undone
+by reverting code. Their source snapshots, voting history and moderator identity
+are retained in `politics.db` (`transfers`) for audit and operator recovery.
 
 Tests require disposable locations for both `jokeDB=/tmp/...db` and
 `POLITICS_ROOT=/tmp/...`; never point the test suite at production.
+
+Political party choice is stored in `users.PoliticsParty` (ORM `politics_party`).
+Signed-in users must choose Reform, Restore, Tories, Labour, Greens or LibDems
+before entering Politics. The selection screen explains its public colour use.
+Politics usernames reuse main-site medals; no political votes feed medal queries.
+The joined mode selector uses the normal feed control styling.
+
+`/politics/staff/depoliticise` lists a chosen user's main-site posts, twenty full
+cards at a time; `/politics/staff/users` powers the search, with
+`manchestermattress` first in the unfiltered suggestions. Both require staff.
+Moves require staff, CSRF and the source creation timestamp. One attached SQLite
+transaction transfers the post, signed vote values (including self +1 and +2
+supervotes), comments/quotes/reactions, reputation and an audit snapshot, and
+removes the main rows/dependent records. Source media is copied before the write
+transaction; a failure rolls back scores/content and removes new copies. Original
+files are deleted after commit only if unreferenced. Quarantined posts cannot be
+moved, private posts stay private, and original date/formatting are retained.
+A unique source-ID/timestamp pair makes retries safe even when main IDs are
+reused. Native sync gets a delete event; embedding deletion is queued after
+commit. Cleanup failures are tracked and retried by repeated moves or staff review
+access. Old main detail links redirect to the Politics post when the main ID is
+no longer active. Existing milestone notification links are retargeted.
+
+Staff review uses an ID cursor rather than OFFSET, so moving posts while paging
+cannot skip unreviewed posts. If rolling back after private main-site posts have
+been moved, retain the `auth_only` checks or temporarily hide Politics at the
+proxy; the original initial Politics implementation predates private transfers.

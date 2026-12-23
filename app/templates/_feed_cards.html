@@ -165,12 +165,15 @@
           Quarantine
         </button>
       {% endif %}
+      {% include 'politics/_move_button.html' %}
       <small style="color:#bfbfbf; font-size:0.85rem;">
+        {% if request.blueprint=='politics' %}{% from 'politics/_username.html' import politics_username with context %}{{ politics_username(joke.author.username,joke.author.id,joke.author.politics_party,joke.author.is_admin,joke.author.is_moderator) }}{% else %}
         <a href="{{ url_for('main.user_profile', username=joke.author.username) }}">
           {{ (joke.author.username)|display_username }}
         </a>
+        {% endif %}
 
-        {% set medals = user_medals.get(joke.author.id) %}
+        {% set medals = user_medals.get(joke.author.id) if request.blueprint!='politics' else none %}
         {% if medals %}
           {% if medals.today %}
             <span class="medal-badge-today"

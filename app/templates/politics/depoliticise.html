@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% from 'politics/_username.html' import politics_username with context %}
+{% block title %}De-Politicise – Mod Room{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static',filename='politics.css',v=2) }}">
+<div class="container py-3" data-depoliticise-review>
+<a href="{{ url_for('main.moderators_room') }}">← Mod Room</a>
+<h1 class="h3 mt-3">De-Politicise</h1>
+<p>Review one user's normal-site posts and move political posts individually. Votes, comments, media and reputation move with each post. Quarantined posts stay in quarantine.</p>
+{% include 'politics/_depoliticise_picker.html' %}
+{% if selected %}<h2 class="h4 mt-4">{{ politics_username(selected.username,selected.id,selected.politics_party,selected.is_admin,selected.is_moderator) }} · <span data-depoliticise-count>{{ total }}</span> posts remaining</h2>
+{% include '_feed_cards.html' %}
+<div class="d-flex justify-content-between my-3">{% if before %}<a class="btn btn-outline-light" href="{{ url_for('politics.depoliticise',user_id=selected.id) }}">Back to newest</a>{% endif %}{% if more %}<a class="btn btn-outline-light" href="{{ url_for('politics.depoliticise',user_id=selected.id,page=page+1,before=jokes[-1].id) }}">Next</a>{% endif %}</div>
+{% if not jokes %}<p>No active posts remain on this page.</p>{% endif %}{% endif %}
+</div>
+{% endblock %}

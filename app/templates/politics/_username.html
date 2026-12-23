@@ -1,0 +1,9 @@
+{% macro politics_username(name,user_id,party=none,is_admin=false,is_moderator=false) -%}
+{% if name %}
+{% set party_info=politics_parties.get(party) %}
+<a href="{{ url_for('main.user_profile',username=name) }}" class="politics-username{% if party_info %} politics-party-{{ party_info[1] }}{% endif %}"{% if party_info %} title="{{ party_info[0] }}"{% endif %}>{{ name|display_username }}</a>
+{% if is_admin %}<span class="badge bg-danger" title="Administrator">Admin</span>{% elif is_moderator %}<span class="moderator-badge" title="Moderator">Mod</span>{% endif %}
+{% set medals=user_medals.get(user_id,{}) %}
+{% for period,css in [('today','today'),('week','week'),('all_time','alltime')] %}{% if medals.get(period) %}<span class="medal-badge-{{ css }}" title="{{ medals[period].tooltip }}" aria-label="{{ medals[period].tooltip }}">{{ medals[period].icon }}</span>{% endif %}{% endfor %}
+{% else %}Deleted account{% endif %}
+{%- endmacro %}

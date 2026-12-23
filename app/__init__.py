@@ -345,6 +345,8 @@ def create_app():
                         "PRAGMA table_info(users)"
                     ).fetchall()
                 }
+                if ucols and "PoliticsParty" not in ucols:
+                    conn.exec_driver_sql("ALTER TABLE users ADD COLUMN PoliticsParty VARCHAR(16)")
                 if ucols and "PoliticsReputation" not in ucols:
                     conn.exec_driver_sql("ALTER TABLE users ADD COLUMN PoliticsReputation INTEGER NOT NULL DEFAULT 0")
                 if ucols and "last_activity_at" not in ucols:
@@ -765,6 +767,8 @@ def create_app():
         if ep == "static":
             return
         if ep.startswith("admin."):
+            return
+        if ep == "politics.party":
             return
         if ep.startswith("auth.") or ep.startswith("push.") or ep.startswith("api_v1."):
             return

@@ -1678,6 +1678,11 @@ def search():
 def joke_detail(joke_id):
     joke = Joke.query.get(joke_id)
     if not joke:
+        from .politics import store as politics_store
+        with politics_store() as connection:
+            moved=connection.execute('SELECT post_id FROM transfers WHERE source_id=? ORDER BY moved_at DESC LIMIT 1',(joke_id,)).fetchone()
+        if moved:
+            return redirect(url_for('politics.detail',post_id=moved[0]))
         # Check if joke was archived (e.g. duplicate merge or soft-deleted)
         archived = ArchivedJoke.query.filter_by(original_joke_id=joke_id).first()
         if archived and archived.related_kept_joke_id:

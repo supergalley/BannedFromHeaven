@@ -1,16 +1,17 @@
+{% from 'politics/_username.html' import politics_username with context %}
 <article class="card bg-dark text-light border-secondary mb-3" id="politics-post-{{ post.id }}">
   <div class="card-body">
     <div class="d-flex justify-content-between gap-2 mb-2 small">
-      <span>{% if post.username %}<a href="{{ url_for('main.user_profile',username=post.username) }}">{{ post.username }}</a>{% else %}Deleted account{% endif %} · {{ post.created_at[:16]|replace('T',' ') }} UTC</span>
+      <span>{{ politics_username(post.username,post.user_id,post.party,post.is_admin,post.is_moderator) }} · {{ post.created_at[:16]|replace('T',' ') }} UTC</span>
       <a href="{{ url_for('politics.detail',post_id=post.id) }}">Politics #{{ post.id }}</a>
     </div>
     {% if post.status != 'approved' %}<p class="badge bg-warning text-dark">{{ post.status }}</p>{% endif %}
-    {% if post.body %}<div style="white-space:pre-wrap;overflow-wrap:anywhere" class="mb-3">{{ post.body }}</div>{% endif %}
+    {% if post.body %}<div style="white-space:pre-wrap;overflow-wrap:anywhere" class="mb-3">{{ post|politics_body }}</div>{% endif %}
     {% if post.image %}<img src="{{ url_for('politics.media',folder='uploads',filename=post.image) }}" alt="Political meme" class="img-fluid rounded" style="max-height:900px" loading="{{ 'eager' if eager|default(false) else 'lazy' }}" decoding="async">{% endif %}
     {% if post.video %}<video class="w-100 rounded" style="max-height:700px" controls playsinline preload="none" {% if post.thumb %}poster="{{ url_for('politics.media',folder='clip_thumbs',filename=post.thumb) }}"{% endif %}><source src="{{ url_for('politics.media',folder='clips',filename=post.video) }}" type="video/mp4"></video>{% endif %}
     <div class="d-flex align-items-center gap-2 mt-3" data-politics-vote="{{ post.id }}">
       {% if current_user.is_authenticated and post.status == 'approved' and current_user.id != post.user_id %}
-      <button class="btn btn-sm btn-outline-success" type="button" data-politics-value="1" aria-pressed="{{ 'true' if post.my_vote|default(0)==1 else 'false' }}" aria-label="Upvote">↑</button>
+      <button class="btn btn-sm btn-outline-success" type="button" data-politics-value="1" aria-pressed="{{ 'true' if post.my_vote|default(0)>0 else 'false' }}" aria-label="Upvote">↑</button>
       {% endif %}
       <span class="badge bg-secondary" data-politics-score>{{ post.score }}</span>
       {% if current_user.is_authenticated and post.status == 'approved' and current_user.id != post.user_id %}

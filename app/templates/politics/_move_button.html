@@ -1,0 +1,6 @@
+{% if current_user.is_authenticated and (current_user.is_admin or current_user.is_moderator) and not joke.is_quarantined and joke.review_status in ['approved','pending'] %}
+<form method="post" action="{{ url_for('politics.move_main',joke_id=joke.id) }}" class="d-inline politics-move-form" data-politics-main-id="{{ joke.id }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="created_at" value="{{ politics_move_timestamp(joke) }}">
+  <button class="btn btn-sm btn-outline-info mt-1" type="submit">&gt;Politics</button><span class="small text-warning ms-2" role="status"></span>
+</form>
+{% endif %}
