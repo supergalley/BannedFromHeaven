@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container py-3" style="max-width:850px">
+{% include 'politics/_nav.html' %}
+<h2 class="h4">{{ 'Edit political post' if post else 'Submit to Politics' }}</h2>
+<form method="post" enctype="multipart/form-data" id="politics-submit">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if not post %}<label for="politics-kind" class="form-label">Type</label><select class="form-select mb-3" name="kind" id="politics-kind"><option value="jokes">Joke</option><option value="memes">Meme</option><option value="clips">Clip</option></select>{% endif %}
+  <label for="politics-body" class="form-label">Joke / caption</label><textarea name="body" id="politics-body" class="form-control mb-3" rows="8" maxlength="10000">{{ post.body if post else '' }}</textarea>
+  {% if not post %}<div id="politics-upload" hidden><label for="politics-media" class="form-label">Image or video</label><input type="file" name="media" id="politics-media" class="form-control mb-2"><p class="small text-secondary">Images are safely re-encoded. Clips use the site's existing video limits and processing. Keep this page open until processing finishes.</p></div>{% endif %}
+  <p class="small text-secondary">Plain text is displayed safely. Politics has its own reputation; it does not change your normal score. Accounts requiring review use a separate Politics review queue.</p>
+  <button class="btn btn-success" id="politics-save">{{ 'Save' if post else 'Submit to Politics' }}</button><span class="ms-2" id="politics-progress" role="status"></span>
+</form></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='politics.js',v=1) }}" defer></script>{% endblock %}

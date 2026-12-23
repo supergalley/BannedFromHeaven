@@ -345,6 +345,8 @@ def create_app():
                         "PRAGMA table_info(users)"
                     ).fetchall()
                 }
+                if ucols and "PoliticsReputation" not in ucols:
+                    conn.exec_driver_sql("ALTER TABLE users ADD COLUMN PoliticsReputation INTEGER NOT NULL DEFAULT 0")
                 if ucols and "last_activity_at" not in ucols:
                     conn.exec_driver_sql("ALTER TABLE users ADD COLUMN last_activity_at DATETIME")
                 if ucols and "duplicate_appeals_banned" not in ucols:
@@ -652,6 +654,9 @@ def create_app():
     from .admin import admin_bp
     from .games import games_bp
 
+    from .politics import politics_bp, init_politics
+    init_politics(app)
+    app.register_blueprint(politics_bp)
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(forum_bp, url_prefix="/forum")

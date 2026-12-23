@@ -62,3 +62,7 @@ app/message_images/
 # Optimised site branding
 !app/static/site-logo.webp
 !app/static/site-logo-winter.webp
+
+# Isolated Politics runtime data
+/politics/*
+!/politics/.gitkeep

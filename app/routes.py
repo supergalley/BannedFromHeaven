@@ -305,7 +305,7 @@ def _require_uploads_secret():
         abort(403)
 
 
-def process_meme_image(file_storage):
+def process_meme_image(file_storage, *, upload_folder=None):
     if not file_storage or file_storage.filename == "":
         raise ValueError("Please upload an image for a meme.")
 
@@ -316,7 +316,7 @@ def process_meme_image(file_storage):
     fmt, is_animated = scan_image_bytes(raw)
     is_gif = fmt == "GIF"
 
-    upload_folder = current_app.config["UPLOAD_FOLDER"]
+    upload_folder = upload_folder or current_app.config["UPLOAD_FOLDER"]
     os.makedirs(upload_folder, exist_ok=True)
 
     now = datetime.utcnow()
@@ -373,7 +373,7 @@ def _low_priority_cmd(cmd: list[str]) -> list[str]:
     return prefix + list(cmd)
 
 
-def process_clip_video(file_storage, max_seconds=None, max_mb=None):
+def process_clip_video(file_storage, max_seconds=None, max_mb=None, *, clips_folder=None, thumbs_folder=None, temp_folder="/data"):
     if max_seconds is None:
         max_seconds = get_max_clip_length_seconds()
     if max_mb is None:
@@ -387,7 +387,7 @@ def process_clip_video(file_storage, max_seconds=None, max_mb=None):
     ext = os.path.splitext(original)[1].lower()
 
     # Save upload to a temp file inside /data (persistent mount, also avoids /tmp perms surprises)
-    temp_in = os.path.join("/data", f"upload_{secrets.token_hex(8)}{ext}")
+    temp_in = os.path.join(temp_folder, f"upload_{secrets.token_hex(8)}{ext}")
     file_storage.save(temp_in)
 
     # Validate magic bytes & container/streams via ffprobe before invoking ffmpeg
@@ -404,8 +404,8 @@ def process_clip_video(file_storage, max_seconds=None, max_mb=None):
     # Output filenames
     out_name = f"clip_{secrets.token_hex(12)}.mp4"
     thumb_name = f"clip_{secrets.token_hex(12)}.jpg"
-    out_path = os.path.join(current_app.config["CLIPS_FOLDER"], out_name)
-    thumb_path = os.path.join(current_app.config["CLIP_THUMBS_FOLDER"], thumb_name)
+    out_path = os.path.join(clips_folder or current_app.config["CLIPS_FOLDER"], out_name)
+    thumb_path = os.path.join(thumbs_folder or current_app.config["CLIP_THUMBS_FOLDER"], thumb_name)
 
     # Target bitrate math:
     # 25 MB for 60s => ~3.3 Mbps total. Leave some for audio.

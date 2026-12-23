@@ -292,3 +292,53 @@ policy and application integration tests. `python3 tests/check_html_compression.
 is an opt-in host-side test: it uses an in-memory database snapshot and a temporary
 Traefik process on unpublished private ports, without changing production routing.
 Its HTTPS fixture uses a temporary default certificate; production TLS is unchanged.
+
+## Politics section
+
+`/politics/` is an independent content namespace implemented by `app/politics.py`
+and `app/templates/politics/`. It shares login, account restrictions and staff
+roles. It does not use normal Joke, Vote or Comment tables, embedding files,
+duplicate queues, normal reputation, normal feed preferences or notifications.
+There is no automatic content migration or username-specific filtering.
+
+Production mounts `./politics:/politics`, configured by `POLITICS_ROOT`. Its
+`politics.db`, uploads, clips, thumbnails and processing temporary files all live
+there. Only permission-checked `/politics/media/...` routes expose media; the DB
+and temporary files are never served. Political data is ignored by Git and image
+builds. Back up this directory along with the main account DB.
+
+The main `users` table receives an additive, default-zero `PoliticsReputation`
+column (ORM attribute `politics_reputation`). Each non-self up/down vote changes
+that score by +1/-1. Repeated vote requests are idempotent. Removing a post or
+returning an edited post to review reverses its political contribution;
+approval/restoration reapplies it. `reputation` remains untouched. SQLite ATTACH
+transactions commit vote, post score and account score together. Author/voter
+creation timestamps prevent a reused numeric user ID inheriting old content.
+
+New accounts requiring moderation enter `/politics/review`, restricted to
+moderators/admins. Staff can approve, reject or remove posts and remove comments.
+Authors can edit/remove their own posts/comments. Posts are soft-removed, with
+media access restricted to their author and staff. A separate Politics leaderboard,
+search, date/sort filters and pagination are included. Submissions accept plain
+text, safely processed images, and clips through the existing validated encoder.
+Political posts have an independent quota of 20/day (staff exempt); comments are
+limited to five/minute. Political clips process synchronously at low priority;
+normal resumable upload/embedding workers are not involved.
+
+Deployment: back up `data/jokes.db`; create the `politics` mount directory; then
+recreate only the web service with the updated compose. No image rebuild or new
+dependency is needed. The X4 Arcane web service needs its own corresponding mount
+from the mirrored Politics directory and `POLITICS_ROOT=/politics`. Install
+`ops/bfh_live_mirror.sh` as `~/bin/bfh_live_mirror.sh` and restart the user mirror
+service: it excludes live SQLite files from ordinary rsync and backs up the two
+DBs from one read snapshot. `--inplace` preserves mounted database inodes on X4;
+keep fallback writes disabled while the primary is authoritative. This is a backup,
+not an active/active database replication protocol.
+
+Rollback: revert application/configuration changes and recreate the web service.
+Keep the Politics directory and additive users column so data survives a later
+redeployment. Do not drop that column or restore an older main DB just to hide the
+section. Existing main content and scores are not migrated.
+
+Tests require disposable locations for both `jokeDB=/tmp/...db` and
+`POLITICS_ROOT=/tmp/...`; never point the test suite at production.

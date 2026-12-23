@@ -8,6 +8,7 @@ services:
       - "1000:8000"
     environment:
       ACTIVESITE: "${ACTIVESITE:-1}"
+      POLITICS_ROOT: "/politics"
       BFH_HTML_COMPRESSION: "${BFH_HTML_COMPRESSION:-true}"
       DOMAIN: "${DOMAIN}"
       CLIPS: "${CLIPS}"
@@ -33,6 +34,7 @@ services:
       MAIL_FROM_NAME: "${MAIL_FROM_NAME:-BannedFromHeaven}"
       MAIL_VERIFY_CODE_MINUTES: "${MAIL_VERIFY_CODE_MINUTES:-30}"
     volumes:
+      - /home/supergalley/docker/BannedFromHeaven/politics:/politics:rw
       - /home/supergalley/docker/BannedFromHeaven/app:/app/app:rw
       - /home/supergalley/docker/BannedFromHeaven/data/uploads:/jokes/data/uploads:rw
       - /home/supergalley/docker/BannedFromHeaven/data/clips:/jokes/data/clips:rw

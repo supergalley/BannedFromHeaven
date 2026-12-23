@@ -1,0 +1,12 @@
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h3 me-2 mb-0">Politics</h1>
+  {% for section,label in [('jokes','Jokes'),('memes','Memes'),('clips','Clips')] %}
+    <a class="btn btn-sm {{ 'btn-danger' if kind|default('') == section else 'btn-outline-light' }}" href="{{ url_for('politics.feed',kind=section) }}">{{ label }}</a>
+  {% endfor %}
+  {% if current_user.is_authenticated %}<a class="btn btn-sm btn-success" href="{{ url_for('politics.submit') }}">Submit to Politics</a>{% endif %}
+  <a class="btn btn-sm btn-outline-light" href="{{ url_for('politics.leaderboard') }}">Politics reputation</a>
+  {% if current_user.is_authenticated and (current_user.is_admin or current_user.is_moderator) %}<a class="btn btn-sm btn-warning" href="{{ url_for('politics.review') }}">Politics review{% if pending|default(0) %} ({{ pending }}){% endif %}</a>{% endif %}
+</div>
+<p class="small text-secondary">Political jokes, memes and clips. Separate posts, votes and reputation; the same community rules apply.</p>
+
+{% if current_user.is_authenticated %}<p class="small">Your Politics reputation: <strong>{{ current_user.politics_reputation }}</strong></p>{% endif %}

@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container py-3">
+{% include 'politics/_nav.html' %}
+{% set eager=true %}{% include 'politics/_post.html' %}
+{% if editable %}<div class="d-flex gap-2 mb-3"><a class="btn btn-sm btn-outline-light" href="{{ url_for('politics.edit',post_id=post.id) }}">Edit</a><form method="post" action="{{ url_for('politics.moderate',post_id=post.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button name="action" value="removed" class="btn btn-sm btn-danger" onclick="return confirm('Remove this political post?')">Remove</button></form></div>{% endif %}
+{% if post.status != 'approved' and current_user.is_authenticated and (current_user.is_admin or current_user.is_moderator) %}<form method="post" action="{{ url_for('politics.moderate',post_id=post.id) }}" class="mb-3"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button name="action" value="approved" class="btn btn-success">{{ 'Restore' if post.status=='removed' else 'Approve' }}</button></form>{% endif %}
+<section id="comments"><h2 class="h4">Comments</h2>
+{% for comment in comments %}<div class="card bg-dark border-secondary text-light mb-2"><div class="card-body"><div class="small text-secondary">{{ comment.username or 'Deleted account' }} · {{ comment.created_at[:16]|replace('T',' ') }} UTC</div><p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ comment.body }}</p>{% if current_user.is_authenticated and (current_user.id==comment.user_id or current_user.is_admin or current_user.is_moderator) %}<form method="post" action="{{ url_for('politics.remove_comment',comment_id=comment.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-danger">Remove comment</button></form>{% endif %}</div></div>{% else %}<p>No comments yet.</p>{% endfor %}
+{% if current_user.is_authenticated and post.status=='approved' %}<form method="post" action="{{ url_for('politics.comment',post_id=post.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label for="politics-comment" class="form-label">Your comment</label><textarea id="politics-comment" name="body" class="form-control mb-2" maxlength="3000" rows="3" required></textarea><button class="btn btn-primary">Post comment</button></form>{% endif %}
+</section></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='politics.js',v=1) }}" defer></script>{% endblock %}
