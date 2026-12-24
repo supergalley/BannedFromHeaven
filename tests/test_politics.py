@@ -199,7 +199,7 @@ class PoliticsTest(unittest.TestCase):
         response=self.client.get('/politics/memes?sort=best')
         self.assertEqual(response.status_code,302);self.assertIn('/politics/party',response.location)
         form=self.client.get(response.location);self.assertEqual(form.status_code,200)
-        self.assertEqual(form.data.count(b'type="radio"'),12)
+        self.assertEqual(form.data.count(b'type="radio"'),14)
         self.assertEqual(self.post('/politics/party',{'party':'Not a party'}).status_code,400)
         response=self.post('/politics/party',{'party':'Restore','next':'/politics/memes?sort=best'})
         self.assertEqual(response.status_code,302)

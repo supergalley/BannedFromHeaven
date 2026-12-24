@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Choose your affiliation – Politics{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static',filename='politics.css',v=3) }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='politics.css',v=4) }}">
 {% set selected_country=current_user.politics_country if current_user.politics_country in politics_country_parties else 'UK' %}
 <div class="container py-4" style="max-width:650px">
 <h1 class="h3">Choose your Politics affiliation</h1>

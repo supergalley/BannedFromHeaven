@@ -191,11 +191,24 @@ def submit():
         if kind != 'jokes':
             # Processing completes before acquiring a database write lock.
             from .routes import process_meme_image, process_clip_video
-            with tempfile.TemporaryDirectory(dir=root/'tmp') as temporary:
+            from contextlib import ExitStack
+            from werkzeug.datastructures import FileStorage
+            with ExitStack() as resources, tempfile.TemporaryDirectory(dir=root/'tmp') as temporary:
+                uploaded=request.files.get('media')
+                if not uploaded or not uploaded.filename:
+                    from .models import JokeDraft
+                    draft_id=request.form.get('draft_id',type=int)
+                    draft=db.session.get(JokeDraft,draft_id) if draft_id else None
+                    if draft and draft.user_id==current_user.id:
+                        filename=draft.image_filename if kind=='memes' else draft.video_filename
+                        folder=current_app.config['UPLOAD_FOLDER' if kind=='memes' else 'CLIPS_FOLDER']
+                        if filename and Path(filename).name==filename:
+                            uploaded=FileStorage(stream=resources.enter_context(open(Path(folder)/filename,'rb')),filename=filename)
+
                 if kind == 'memes':
-                    media['image'] = process_meme_image(request.files.get('media'), upload_folder=temporary)
+                    media['image'] = process_meme_image(uploaded, upload_folder=temporary)
                 else:
-                    media['video'], media['thumb'], _, _ = process_clip_video(request.files.get('media'), clips_folder=temporary, thumbs_folder=temporary, temp_folder=temporary)
+                    media['video'], media['thumb'], _, _ = process_clip_video(uploaded, clips_folder=temporary, thumbs_folder=temporary, temp_folder=temporary)
                 for key, folder in (('image','uploads'),('video','clips'),('thumb','clip_thumbs')):
                     if media[key]:
                         source = Path(temporary)/media[key]
@@ -353,10 +366,11 @@ PARTIES = {
     'Greens': ('Greens', 'greens'), 'LibDems': ('Lib Dems', 'libdems'),
     'Republican': ('Republican', 'republican'), 'Democrat': ('Democrat', 'democrat'),
     'NoAffiliation': ('No Affiliation', 'none'),
+    'USGreens': ('Greens', 'greens'), 'Libertarian': ('Libertarian', 'libertarian'),
 }
 COUNTRY_PARTIES = {
     'UK': ('Reform','Restore','Tories','Labour','Greens','LibDems','NoAffiliation'),
-    'USA': ('Republican','Democrat','NoAffiliation'),
+    'USA': ('Republican','Democrat','USGreens','Libertarian','NoAffiliation'),
 }
 
 

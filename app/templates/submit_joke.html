@@ -170,7 +170,7 @@
         <label class="form-label">Video clip (optional — Browse)</label>
 
         {% if active_draft and active_draft.video_filename %}
-        <div id="draft-clip-existing" class="mb-2 p-2 border border-secondary rounded"
+        <div id="draft-clip-existing" data-video-url="{{ CLIPS_URL }}/{{ active_draft.video_filename|urlencode }}" class="mb-2 p-2 border border-secondary rounded"
              data-has-media="1"
              data-filename="{{ active_draft.video_filename|e }}">
           <div class="small text-muted mb-1">Saved on this draft (will be used if you don’t pick a new file):</div>
@@ -222,6 +222,7 @@
 {% include "meme_crop_dialog.html" %}
 {% endblock %}
 {% block scripts %}
+{% if current_user.username|lower == 'manchestermattress' %}<script src="{{ url_for('static',filename='submission-classification.js',v=1) }}" defer></script>{% endif %}
 <script src="{{ url_for('static', filename='meme_crop.js') }}?v=1" defer></script>
 <!-- tus client for resumable uploads (used only for meme/clip) -->
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4/dist/tus.min.js"></script>

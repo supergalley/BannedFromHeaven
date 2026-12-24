@@ -2,12 +2,10 @@
 {% block content %}
 <div class="container py-3">
 {% include 'politics/_nav.html' %}
-<form method="get" class="d-flex gap-2 flex-wrap mb-3">
-  <select name="sort" class="form-select w-auto" aria-label="Sort"><option value="newest" {{ 'selected' if sort=='newest' }}>Newest</option><option value="best" {{ 'selected' if sort=='best' }}>Best</option></select>
-  <select name="range" class="form-select w-auto" aria-label="Period">{% for value,label in [('day','Last 24 hours'),('week','Last week'),('month','Last month'),('all','All time')] %}<option value="{{ value }}" {{ 'selected' if period==value }}>{{ label }}</option>{% endfor %}</select>
-  <input type="search" name="q" value="{{ search }}" maxlength="200" placeholder="Search Politics" aria-label="Search Politics" class="form-control" style="max-width:22rem">
-  <button class="btn btn-primary">Apply</button>
-</form>
+<div class="d-flex flex-wrap gap-2 mb-3">
+<div class="btn-group" role="group" aria-label="Sort">{% for value,label in [('best','Best'),('newest','Newest')] %}<a class="btn {{ 'btn-primary' if sort==value else 'btn-outline-light' }}" href="{{ url_for('politics.feed',kind=kind,sort=value,range=period) }}">{{ label }}</a>{% endfor %}</div>
+<div class="btn-group" role="group" aria-label="Period">{% for value,label in [('day','24H'),('week','This Week'),('month','This Month'),('all','All Time')] %}<a class="btn {{ 'btn-primary' if period==value else 'btn-outline-light' }}" href="{{ url_for('politics.feed',kind=kind,sort=sort,range=value) }}">{{ label }}</a>{% endfor %}</div>
+</div>
 {% for post in posts %}{% set eager=loop.index <= 2 %}{% include 'politics/_post.html' %}{% else %}<p>No political {{ kind }} found. Be the first to post one.</p>{% endfor %}
 <div class="d-flex justify-content-between">{% if page>1 %}<a class="btn btn-outline-light" href="{{ url_for('politics.feed',kind=kind,page=page-1,sort=sort,range=period,q=search) }}">Previous</a>{% endif %}{% if more %}<a class="btn btn-outline-light" href="{{ url_for('politics.feed',kind=kind,page=page+1,sort=sort,range=period,q=search) }}">Next</a>{% endif %}</div>
 </div>
