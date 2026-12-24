@@ -199,7 +199,7 @@ class PoliticsTest(unittest.TestCase):
         response=self.client.get('/politics/memes?sort=best')
         self.assertEqual(response.status_code,302);self.assertIn('/politics/party',response.location)
         form=self.client.get(response.location);self.assertEqual(form.status_code,200)
-        self.assertEqual(form.data.count(b'type="radio"'),6)
+        self.assertEqual(form.data.count(b'type="radio"'),12)
         self.assertEqual(self.post('/politics/party',{'party':'Not a party'}).status_code,400)
         response=self.post('/politics/party',{'party':'Restore','next':'/politics/memes?sort=best'})
         self.assertEqual(response.status_code,302)
@@ -378,3 +378,27 @@ class PoliticsTest(unittest.TestCase):
         self.assertIn(b'Review item 0',response.data)
         self.assertIn(b'Review item 1',response.data)
         self.assertNotIn(b'Review item 2</p>',response.data)
+
+    def test_country_switch_us_parties_persist_and_render_colours(self):
+        for choice,css in [('Republican','republican'),('Democrat','democrat')]:
+            response=self.post('/politics/party',{'country':'USA','party':choice})
+            self.assertEqual(response.status_code,302)
+            db.session.expire_all();user=db.session.get(User,1)
+            self.assertEqual((user.politics_country,user.politics_party),('USA',choice))
+            self.assertIn(('politics-party-'+css).encode(),self.client.get('/politics/').data)
+            self.assertIn(b'value="USA" id="country-USA" class="form-check-input" required checked',self.client.get('/politics/party').data)
+
+    def test_no_affiliation_available_in_both_countries_with_white_username(self):
+        for country in ('UK','USA'):
+            self.assertEqual(self.post('/politics/party',{'country':country,'party':'NoAffiliation'}).status_code,302)
+            db.session.expire_all();user=db.session.get(User,1)
+            self.assertEqual((user.politics_country,user.politics_party),(country,'NoAffiliation'))
+            self.assertIn(b'politics-party-none',self.client.get('/politics/').data)
+
+    def test_country_party_validation_and_uk_default_preserve_existing_choice(self):
+        form=self.client.get('/politics/party').data
+        self.assertIn(b'value="UK" id="country-UK" class="form-check-input" required checked',form)
+        for country,party in [('USA','Reform'),('UK','Republican'),('elsewhere','NoAffiliation')]:
+            self.assertEqual(self.post('/politics/party',{'country':country,'party':party}).status_code,400)
+        db.session.expire_all();user=db.session.get(User,1)
+        self.assertEqual((user.politics_country,user.politics_party),('UK','Reform'))

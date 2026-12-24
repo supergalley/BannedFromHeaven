@@ -157,6 +157,7 @@ class User(UserMixin, db.Model):
     reputation = db.Column(db.Integer, default=0, nullable=False)
     politics_reputation = db.Column("PoliticsReputation", db.Integer, default=0, server_default="0", nullable=False)
     politics_party = db.Column("PoliticsParty", db.String(16), nullable=True)
+    politics_country = db.Column("PoliticsCountry", db.String(3), default="UK", server_default="UK", nullable=False)
     ban_until = db.Column(db.DateTime, nullable=True)
     ban_reason = db.Column(db.String(255), nullable=True)
     banned_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)

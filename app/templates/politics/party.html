@@ -1,14 +1,22 @@
 {% extends 'base.html' %}
-{% block title %}Choose your party – Politics{% endblock %}
+{% block title %}Choose your affiliation – Politics{% endblock %}
 {% block content %}
+<link rel="stylesheet" href="{{ url_for('static',filename='politics.css',v=3) }}">
+{% set selected_country=current_user.politics_country if current_user.politics_country in politics_country_parties else 'UK' %}
 <div class="container py-4" style="max-width:650px">
-<h1 class="h3">Choose your Politics party</h1>
-<p>Choose a party before entering Politics. Your choice is saved to your account and displayed through your username colour in Politics.</p>
-<form method="post">
+<h1 class="h3">Choose your Politics affiliation</h1>
+<p>Choose an affiliation before entering Politics, or select No Affiliation. Your choice is saved to your account and displayed through your username colour in Politics.</p>
+<form method="post" id="politics-affiliation-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ destination }}">
-  <fieldset><legend class="h5">Your party</legend>
-  {% for value,info in politics_parties.items() %}<div class="form-check my-3"><input class="form-check-input" type="radio" name="party" value="{{ value }}" id="party-{{ loop.index }}" required {% if current_user.politics_party==value %}checked{% endif %}><label class="form-check-label" for="party-{{ loop.index }}">{{ info[0] }}</label></div>{% endfor %}
+  <fieldset class="mb-3"><legend class="h5">Country</legend>
+    {% for country,label in [('UK','🇬🇧 UK'),('USA','🇺🇸 USA')] %}<div class="form-check form-check-inline"><input type="radio" name="country" value="{{ country }}" id="country-{{ country }}" class="form-check-input" required {% if selected_country==country %}checked{% endif %}><label class="form-check-label" for="country-{{ country }}">{{ label }}</label></div>{% endfor %}
   </fieldset>
+  {% for country,choices in politics_country_parties.items() %}
+  <fieldset data-affiliation-country="{{ country }}" {% if country!=selected_country %}hidden disabled{% endif %}><legend class="h5">Your affiliation</legend>
+    {% for value in choices %}{% set info=politics_parties[value] %}<div class="form-check my-3"><input class="form-check-input" type="radio" name="party" value="{{ value }}" id="party-{{ country }}-{{ loop.index }}" required {% if selected_country==country and current_user.politics_party==value %}checked{% endif %}><label class="form-check-label politics-party-{{ info[1] }}" for="party-{{ country }}-{{ loop.index }}">{{ info[0] }}</label></div>{% endfor %}
+  </fieldset>
+  {% endfor %}
   <button class="btn btn-primary">Continue to Politics</button>
 </form></div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='politics-affiliation.js',v=1) }}" defer></script>{% endblock %}

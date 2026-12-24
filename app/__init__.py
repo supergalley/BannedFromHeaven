@@ -345,6 +345,8 @@ def create_app():
                         "PRAGMA table_info(users)"
                     ).fetchall()
                 }
+                if ucols and "PoliticsCountry" not in ucols:
+                    conn.exec_driver_sql("ALTER TABLE users ADD COLUMN PoliticsCountry VARCHAR(3) NOT NULL DEFAULT 'UK'")
                 if ucols and "PoliticsParty" not in ucols:
                     conn.exec_driver_sql("ALTER TABLE users ADD COLUMN PoliticsParty VARCHAR(16)")
                 if ucols and "PoliticsReputation" not in ucols:

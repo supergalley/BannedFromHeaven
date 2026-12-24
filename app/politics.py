@@ -351,6 +351,12 @@ PARTIES = {
     'Reform': ('Reform', 'reform'), 'Restore': ('Restore', 'restore'),
     'Tories': ('Tories', 'tories'), 'Labour': ('Labour', 'labour'),
     'Greens': ('Greens', 'greens'), 'LibDems': ('Lib Dems', 'libdems'),
+    'Republican': ('Republican', 'republican'), 'Democrat': ('Democrat', 'democrat'),
+    'NoAffiliation': ('No Affiliation', 'none'),
+}
+COUNTRY_PARTIES = {
+    'UK': ('Reform','Restore','Tories','Labour','Greens','LibDems','NoAffiliation'),
+    'USA': ('Republican','Democrat','NoAffiliation'),
 }
 
 
@@ -390,7 +396,7 @@ def safe_return(path):
 def require_party():
     if request.endpoint in ('politics.party', 'politics.media', 'politics.move_main', 'politics.depoliticise', 'politics.user_search'):
         return
-    if current_user.is_authenticated and current_user.politics_party not in PARTIES:
+    if current_user.is_authenticated and current_user.politics_party not in COUNTRY_PARTIES.get(current_user.politics_country, ()):
         destination=url_for('politics.party',next=safe_return(request.full_path.rstrip('?')) if request.method=='GET' else url_for('politics.feed'))
         if request.method!='GET':
             return jsonify(error='Choose your Politics party first.',url=destination),409
@@ -400,7 +406,7 @@ def require_party():
 @politics_bp.context_processor
 def politics_context():
     from .models import REACTION_TYPES
-    return dict(politics_parties=PARTIES,politics_reaction_types=REACTION_TYPES)
+    return dict(politics_parties=PARTIES,politics_country_parties=COUNTRY_PARTIES,politics_reaction_types=REACTION_TYPES)
 
 
 @politics_bp.route('/party',methods=['GET','POST'])
@@ -408,10 +414,12 @@ def politics_context():
 def party():
     destination=safe_return(request.values.get('next'))
     if request.method=='POST':
+        country=request.form.get('country','UK')
         choice=request.form.get('party')
-        if choice not in PARTIES:
-            abort(400,'Choose one of the six parties.')
+        if country not in COUNTRY_PARTIES or choice not in COUNTRY_PARTIES[country]:
+            abort(400,'Choose a valid country and affiliation.')
         # This is an account preference; banned accounts may still choose it.
+        current_user.politics_country=country
         current_user.politics_party=choice
         db.session.commit()
         return redirect(destination)

@@ -351,8 +351,11 @@ Tests require disposable locations for both `jokeDB=/tmp/...db` and
 `POLITICS_ROOT=/tmp/...`; never point the test suite at production.
 
 Political party choice is stored in `users.PoliticsParty` (ORM `politics_party`).
-Signed-in users must choose Reform, Restore, Tories, Labour, Greens or LibDems
-before entering Politics. The selection screen explains its public colour use.
+`users.PoliticsCountry` (ORM `politics_country`) defaults to UK. Signed-in users
+choose a UK affiliation (Reform, Restore, Tories, Labour, Greens or LibDems),
+a USA affiliation (Republican/red or Democrat/blue), or No Affiliation/white
+before entering Politics. Country and affiliation are validated and saved
+together. Existing UK choices survive the additive country-column migration. The selection screen explains its public colour use.
 Politics usernames reuse main-site medals; no political votes feed medal queries.
 The joined mode selector uses the normal feed control styling.
 

@@ -1,7 +1,7 @@
 {% from 'politics/_username.html' import politics_username with context %}
-<link rel="stylesheet" href="{{ url_for('static',filename='politics.css',v=2) }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='politics.css',v=3) }}">
 {% if current_user.is_authenticated %}
-<div class="fs-5 mb-3">{{ politics_username(current_user.username,current_user.id,current_user.politics_party,current_user.is_admin,current_user.is_moderator) }} <strong class="ms-2">{{ current_user.politics_reputation }}</strong></div>
+<div class="fs-5 mb-3">{{ politics_username(current_user.username,current_user.id,current_user.politics_party,current_user.is_admin,current_user.is_moderator) }} <strong class="ms-2">{{ current_user.politics_reputation }}</strong> <a class="small ms-2" href="{{ url_for('politics.party') }}">Change affiliation</a></div>
 {% endif %}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <h1 class="h3 me-2 mb-0">Politics</h1>
