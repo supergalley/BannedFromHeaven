@@ -562,6 +562,7 @@ def create_app():
         if force_newyear and not in_newyear_window:
             entering_year = now.year + 1
         return dict(
+            show_christmas_logo=(now.month == 12 and 24 <= now.day <= 26),
             show_christmas_snow=show_christmas_snow,
             show_newyear_effects=show_newyear_effects,
             newyear_entering_year=entering_year,

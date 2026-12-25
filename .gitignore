@@ -66,3 +66,5 @@ app/message_images/
 # Isolated Politics runtime data
 /politics/*
 !/politics/.gitkeep
+
+!app/static/SiteLogoChristmas.webp
