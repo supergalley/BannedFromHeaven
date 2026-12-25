@@ -1238,12 +1238,6 @@
         {% endif %}
       </div>
       <div class="bfh-nav-actions">
-        {% if show_christmas_snow %}
-        <div class="form-check form-switch text-light me-3">
-          <input class="form-check-input" type="checkbox" id="snowToggle" checked>
-          <label class="form-check-label small" for="snowToggle">Snow</label>
-        </div>
-        {% endif %}
         {% if current_user.is_authenticated %}
           <a href="{{ url_for('main.inbox') }}"
             class="bfh-nav-btn bfh-messages-btn bfh-nav-icon-btn {% if unread_message_count and unread_message_count > 0 %}btn-danger{% endif %}"
@@ -1265,6 +1259,12 @@
               </div>
             </button>
             <div class="user-menu-popout d-none" id="user-menu-popout">
+              {% if show_christmas_snow %}
+              <div class="form-check form-switch text-light text-start mb-2">
+                <input class="form-check-input" type="checkbox" id="snowToggle" checked>
+                <label class="form-check-label small" for="snowToggle">Snow</label>
+              </div>
+              {% endif %}
               {% if current_user.is_banned() %}
                 <div class="alert alert-danger p-2 mb-2 small text-start">
                   <strong>⛔ Account Suspended</strong>
@@ -2403,7 +2403,7 @@ document.addEventListener("DOMContentLoaded", function () {
       snowLayer.style.display = enabled ? 'block' : 'none';
     }
 
-    const snowEnabled = getSnowPreference();
+    const snowEnabled = snowToggle ? getSnowPreference() : true;
     applySnowEnabled(snowEnabled);
 
     if (snowToggle) {
