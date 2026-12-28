@@ -257,7 +257,7 @@ def vote(post_id):
     writable()
     payload = request.get_json(silent=True) or {}
     value = payload.get('value')
-    if type(value) is not int or value not in (-1,0,1):
+    if type(value) is not int or value not in (-1,0,1,2):
         abort(400)
     with store(write=True) as conn:
         post = get_post(conn,post_id)

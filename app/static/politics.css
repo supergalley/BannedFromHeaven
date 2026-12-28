@@ -9,3 +9,7 @@
 .politics-party-democrat { color:#3085ff !important; }
 .politics-party-none { color:#fff !important; }
 .politics-party-libertarian { color:#ffd700 !important; }
+
+.politics-vote-column { flex:0 0 48px; width:48px; }
+.politics-vote-column [data-politics-error] { width:85px; overflow-wrap:anywhere; }
+.politics-vote-column button[aria-pressed="true"] { background:#444; box-shadow:0 0 5px currentColor; }

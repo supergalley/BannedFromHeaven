@@ -1,6 +1,7 @@
 {% from 'politics/_username.html' import politics_username with context %}
 <article class="card bg-dark text-light border-secondary mb-3" id="politics-post-{{ post.id }}">
-  <div class="card-body">
+  <div class="card-body d-flex gap-3">
+  <div class="flex-grow-1" style="min-width:0">
     <div class="d-flex justify-content-between gap-2 mb-2 small">
       <span>{{ politics_username(post.username,post.user_id,post.party,post.is_admin,post.is_moderator) }} · {{ post.created_at[:16]|replace('T',' ') }} UTC</span>
       <a href="{{ url_for('politics.detail',post_id=post.id) }}">Politics #{{ post.id }}</a>
@@ -9,15 +10,18 @@
     {% if post.body %}<div style="white-space:pre-wrap;overflow-wrap:anywhere" class="mb-3">{{ post|politics_body }}</div>{% endif %}
     {% if post.image %}<img src="{{ url_for('politics.media',folder='uploads',filename=post.image) }}" alt="Political meme" class="img-fluid rounded" style="max-height:900px" loading="{{ 'eager' if eager|default(false) else 'lazy' }}" decoding="async">{% endif %}
     {% if post.video %}<video class="w-100 rounded" style="max-height:700px" controls playsinline preload="none" {% if post.thumb %}poster="{{ url_for('politics.media',folder='clip_thumbs',filename=post.thumb) }}"{% endif %}><source src="{{ url_for('politics.media',folder='clips',filename=post.video) }}" type="video/mp4"></video>{% endif %}
-    <div class="d-flex align-items-center gap-2 mt-3" data-politics-vote="{{ post.id }}">
+      <a href="{{ url_for('politics.detail',post_id=post.id) }}#comments">Comments{% if post.comment_count is defined %} ({{ post.comment_count }}){% endif %}</a>
+  </div>
+    <div class="d-flex flex-column align-items-center gap-2 politics-vote-column" data-politics-vote="{{ post.id }}">
       {% if current_user.is_authenticated and post.status == 'approved' and current_user.id != post.user_id %}
-      <button class="btn btn-sm btn-outline-success" type="button" data-politics-value="1" aria-pressed="{{ 'true' if post.my_vote|default(0)>0 else 'false' }}" aria-label="Upvote">↑</button>
+      <button class="btn btn-sm btn-outline-success" type="button" data-politics-value="1" aria-pressed="{{ 'true' if post.my_vote|default(0)==1 else 'false' }}" aria-label="Upvote">🔥</button>
+      <button class="btn btn-sm btn-outline-warning" type="button" data-politics-value="2" aria-pressed="{{ 'true' if post.my_vote|default(0)==2 else 'false' }}" aria-label="Super-vote: two points" title="Super-vote (+2)">💥</button>
       {% endif %}
       <span class="badge bg-secondary" data-politics-score>{{ post.score }}</span>
       {% if current_user.is_authenticated and post.status == 'approved' and current_user.id != post.user_id %}
-      <button class="btn btn-sm btn-outline-danger" type="button" data-politics-value="-1" aria-pressed="{{ 'true' if post.my_vote|default(0)==-1 else 'false' }}" aria-label="Downvote">↓</button>
+      <button class="btn btn-sm btn-outline-danger" type="button" data-politics-value="-1" aria-pressed="{{ 'true' if post.my_vote|default(0)==-1 else 'false' }}" aria-label="Downvote">💩</button>
       {% endif %}
-      <a href="{{ url_for('politics.detail',post_id=post.id) }}#comments">Comments{% if post.comment_count is defined %} ({{ post.comment_count }}){% endif %}</a>
+
       <span role="status" class="small text-warning" data-politics-error></span>
     </div>
   </div>

@@ -402,3 +402,14 @@ class PoliticsTest(unittest.TestCase):
             self.assertEqual(self.post('/politics/party',{'country':country,'party':party}).status_code,400)
         db.session.expire_all();user=db.session.get(User,1)
         self.assertEqual((user.politics_country,user.politics_party),('UK','Reform'))
+
+    def test_supervote_switch_clear_and_main_reputation_isolation(self):
+        id=self.submit();self.login(2)
+        for value,score in [(2,2),(2,2),(1,1),(-1,-1),(2,2),(0,0)]:
+            response=self.vote(id,value)
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.json['score'],score)
+            db.session.expire_all()
+            self.assertEqual(db.session.get(User,1).politics_reputation,score)
+            self.assertEqual(db.session.get(User,1).reputation,40)
+        self.login(1);self.assertEqual(self.vote(id,2).status_code,403)
