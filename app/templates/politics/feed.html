@@ -10,4 +10,4 @@
 <div class="d-flex justify-content-between">{% if page>1 %}<a class="btn btn-outline-light" href="{{ url_for('politics.feed',kind=kind,page=page-1,sort=sort,range=period,q=search) }}">Previous</a>{% endif %}{% if more %}<a class="btn btn-outline-light" href="{{ url_for('politics.feed',kind=kind,page=page+1,sort=sort,range=period,q=search) }}">Next</a>{% endif %}</div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static',filename='politics.js',v=1) }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='politics.js',v=2) }}" defer></script>{% endblock %}

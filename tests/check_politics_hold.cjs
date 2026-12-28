@@ -1,0 +1,8 @@
+const vm=require('vm'),fs=require('fs'),assert=require('assert');
+let now=0,values=[];const handlers={},windowHandlers={};
+const button={dataset:{politicsValue:'1',currentVote:'0'},textContent:'🔥',classList:{add(){},remove(){},toggle(){}},getAttribute(){return 'false'},setAttribute(){},addEventListener(k,f){handlers[k]=f}};
+const box={dataset:{politicsVote:'1'},querySelectorAll(){return [button]},querySelector(s){return s==='[data-current-vote]'?button:{textContent:''}}};
+const context={performance:{now:()=>now},setTimeout:()=>1,clearTimeout(){},window:{addEventListener(k,f){windowHandlers[k]=f},removeEventListener(k){delete windowHandlers[k]}},document:{querySelectorAll:()=>[box],getElementById:()=>null,querySelector:()=>({content:'token'})},fetch:async(url,options)=>{const value=JSON.parse(options.body).value;values.push(value);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({score:value,value})}}};
+vm.runInNewContext(fs.readFileSync('app/static/politics.js','utf8'),context);
+async function press(duration){now+=7000;handlers.pointerdown({pointerId:1,pointerType:'mouse',button:0,clientX:0,clientY:0});now+=duration;windowHandlers.pointerup({pointerId:1});handlers.click({preventDefault(){}});await new Promise(setImmediate);}
+(async()=>{await press(100);assert.deepEqual(values,[1]);await press(2500);assert.deepEqual(values,[1,2]);assert.equal(button.textContent,'💥');await press(3000);assert.deepEqual(values,[1,2,0]);await press(4500);assert.deepEqual(values,[1,2,0]);now+=7000;handlers.pointerdown({pointerId:1,pointerType:'touch',clientX:0,clientY:0});windowHandlers.pointercancel();assert.equal(windowHandlers.pointerup,undefined);console.log('Tap, release supervote, clear, expiry and cancellation passed.');})();

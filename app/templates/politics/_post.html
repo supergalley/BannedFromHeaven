@@ -14,8 +14,7 @@
   </div>
     <div class="d-flex flex-column align-items-center gap-2 politics-vote-column" data-politics-vote="{{ post.id }}">
       {% if current_user.is_authenticated and post.status == 'approved' and current_user.id != post.user_id %}
-      <button class="btn btn-sm btn-outline-success" type="button" data-politics-value="1" aria-pressed="{{ 'true' if post.my_vote|default(0)==1 else 'false' }}" aria-label="Upvote">🔥</button>
-      <button class="btn btn-sm btn-outline-warning" type="button" data-politics-value="2" aria-pressed="{{ 'true' if post.my_vote|default(0)==2 else 'false' }}" aria-label="Super-vote: two points" title="Super-vote (+2)">💥</button>
+      <button class="btn btn-sm btn-outline-success" type="button" data-politics-value="1" data-current-vote="{{ post.my_vote|default(0) }}" aria-pressed="{{ 'true' if post.my_vote|default(0)>0 else 'false' }}" aria-label="Upvote; hold two to four seconds and release for super-vote" title="Tap: +1 · hold 2–4 seconds and release: +2">{{ '💥' if post.my_vote|default(0)==2 else '🔥' }}</button>
       {% endif %}
       <span class="badge bg-secondary" data-politics-score>{{ post.score }}</span>
       {% if current_user.is_authenticated and post.status == 'approved' and current_user.id != post.user_id %}

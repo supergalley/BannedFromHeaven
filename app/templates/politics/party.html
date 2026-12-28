@@ -5,7 +5,7 @@
 {% set selected_country=current_user.politics_country if current_user.politics_country in politics_country_parties else 'UK' %}
 <div class="container py-4" style="max-width:650px">
 <h1 class="h3">Choose your Politics affiliation</h1>
-<p>Choose an affiliation before entering Politics, or select No Affiliation. Your choice is saved to your account and displayed through your username colour in Politics.</p>
+<p>Choose an affiliation before entering Politics, or select Other/No Affiliation. Your choice is saved to your account and displayed through your username colour in Politics.</p>
 <form method="post" id="politics-affiliation-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ destination }}">
   <fieldset class="mb-3"><legend class="h5">Country</legend>

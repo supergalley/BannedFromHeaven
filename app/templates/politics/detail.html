@@ -11,4 +11,4 @@
 {% if current_user.is_authenticated and post.status=='approved' %}<form method="post" action="{{ url_for('politics.comment',post_id=post.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label for="politics-comment" class="form-label">Your comment</label><textarea id="politics-comment" name="body" class="form-control mb-2" maxlength="3000" rows="3" required></textarea><button class="btn btn-primary">Post comment</button></form>{% endif %}
 </section></div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static',filename='politics.js',v=1) }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='politics.js',v=2) }}" defer></script>{% endblock %}

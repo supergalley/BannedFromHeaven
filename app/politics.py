@@ -365,7 +365,7 @@ PARTIES = {
     'Tories': ('Tories', 'tories'), 'Labour': ('Labour', 'labour'),
     'Greens': ('Greens', 'greens'), 'LibDems': ('Lib Dems', 'libdems'),
     'Republican': ('Republican', 'republican'), 'Democrat': ('Democrat', 'democrat'),
-    'NoAffiliation': ('No Affiliation', 'none'),
+    'NoAffiliation': ('Other/No Affiliation', 'none'),
     'USGreens': ('Greens', 'greens'), 'Libertarian': ('Libertarian', 'libertarian'),
 }
 COUNTRY_PARTIES = {
