@@ -662,6 +662,8 @@ def create_app():
     from .politics import politics_bp, init_politics
     init_politics(app)
     app.register_blueprint(politics_bp)
+    from .duplicate_finder import finder_bp
+    app.register_blueprint(finder_bp)
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(forum_bp, url_prefix="/forum")

@@ -2365,7 +2365,7 @@ document.addEventListener("DOMContentLoaded", function () {
   window.bindVoteButtons = bindVoteButtons;
 })();
 </script>
-{% if current_user.is_authenticated and (current_user.is_admin or current_user.is_moderator) %}<script src="{{ url_for('static',filename='politics-move.js',v=1) }}" defer></script>{% endif %}
+{% if current_user.is_authenticated and (current_user.is_admin or current_user.is_moderator) %}<script src="{{ url_for('static',filename='politics-move.js',v=2) }}" defer></script>{% endif %}
 {% block scripts %}{% endblock %}
 
 {% if show_newyear_effects %}

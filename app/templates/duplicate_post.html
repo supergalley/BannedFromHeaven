@@ -1,0 +1,7 @@
+<article class="card bg-dark border-secondary text-light my-3"><div class="card-body">
+<p class="small">#{{ joke.id }} · {{ joke.author.username|display_username }} · {{ joke.created_at.strftime('%d-%m-%Y %H:%M') }}</p>
+<div style="white-space:pre-wrap;overflow-wrap:anywhere">{{ joke|joke_body }}</div>
+{% if joke.image_filename %}<img class="img-fluid" loading="lazy" src="{{ UPLOADS_URL }}/{{ joke.image_filename|urlencode }}" alt="Meme">{% endif %}
+{% if joke.video_filename %}<video class="w-100" controls playsinline preload="none" src="{{ CLIPS_URL }}/{{ joke.video_filename|urlencode }}"></video>{% endif %}
+<a href="{{ url_for('main.joke_detail',joke_id=joke.id) }}" target="_blank" rel="noopener">Open post</a>
+</div></article>

@@ -24,3 +24,5 @@
     } catch(error) {status.textContent=error.message;button.disabled=false;}
   });
 })();
+document.addEventListener('click',event=>{document.querySelectorAll('.mod-actions[open]').forEach(menu=>{if(!menu.contains(event.target))menu.open=false;});});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')document.querySelectorAll('.mod-actions[open]').forEach(menu=>{menu.open=false;menu.querySelector('summary').focus();});});

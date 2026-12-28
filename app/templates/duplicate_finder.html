@@ -1,0 +1,5 @@
+{% extends 'base.html' %}{% block content %}<div class="container py-3"><h1 class="h3">Find the original</h1><h2 class="h5">Suspected duplicate</h2>{% set joke=suspect %}{% include 'duplicate_post.html' %}
+<form id="duplicate-search" class="d-flex gap-2"><input name="q" class="form-control" placeholder="Keywords, a phrase, joke URL or ID" aria-label="Find original" maxlength="500"><button class="btn btn-primary">Search</button></form>
+<h2 class="h5 mt-3">Text matches</h2><div id="duplicate-results" data-url="{{ url_for('duplicate_finder.search',joke_id=suspect.id) }}">Searching…</div>
+<h2 class="h5 mt-3">Similar meaning</h2><div id="duplicate-semantic">Loading suggestions…</div></div>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='duplicate-finder.js',v=1) }}" defer></script>{% endblock %}

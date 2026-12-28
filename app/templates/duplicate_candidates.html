@@ -1,0 +1,1 @@
+{% for joke in jokes %}{% include 'duplicate_post.html' %}<a class="btn btn-success mb-3" href="{{ url_for('duplicate_finder.confirm',joke_id=suspect.id,original_id=joke.id) }}">Keep this original</a>{% else %}<p>No matches found. Try a distinctive phrase, fewer words, or the original post’s URL/ID.</p>{% endfor %}
