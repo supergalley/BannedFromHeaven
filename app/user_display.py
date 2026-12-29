@@ -63,8 +63,31 @@ def ban_remaining_label(until):
     return "Ban remaining: " + ", ".join(parts)
 
 
+def downvote_badges():
+    if 'downvote_badges' not in g:
+        from .public_cache import get_or_compute
+        def load():
+            cutoff=datetime.utcnow()-timedelta(days=7)
+            rows=db.session.execute(db.text("""SELECT u.username,
+                SUM(CASE WHEN v.value=-1 THEN 1 ELSE 0 END) AS downs,
+                SUM(CASE WHEN v.value>0 THEN 1 ELSE 0 END) AS ups
+                FROM votes v JOIN jokes j ON j.id=v.joke_id JOIN users u ON u.id=v.user_id
+                WHERE v.LatestVoteTime>=:cutoff AND v.user_id!=j.user_id
+                GROUP BY u.id,u.username
+                HAVING SUM(CASE WHEN v.value=-1 THEN 1 ELSE 0 END)>2
+                AND 8*SUM(CASE WHEN v.value=-1 THEN 1 ELSE 0 END)>5*SUM(CASE WHEN v.value>0 THEN 1 ELSE 0 END)
+            """),{'cutoff':cutoff}).all()
+            return {name:{'down':int(down),'up':int(up)} for name,down,up in rows}
+        g.downvote_badges=get_or_compute(('downvote_badges',),60,load)
+    return g.downvote_badges
+
+
 def display_username(username):
     label = escape(username)
+    votes=downvote_badges().get(username)
+    if votes:
+        tooltip=f"Last 7 days: ↓{votes['down']} ↑{votes['up']}"
+        label += Markup(' <img class="user-downvote-badge" src="{}" width="24" height="24" style="object-fit:contain;vertical-align:middle" alt="Downvote badge" title="{}" aria-label="{}">').format(url_for('static',filename='DownvoteWanker.webp',v=1),tooltip,tooltip)
     if username in new_member_names():
         label += Markup(
             ' <span class="new-member-badge"'
@@ -97,7 +120,7 @@ def register_user_display(app):
     @app.context_processor
     def inject_new_members():
         counts = active_strike_counts()
-        return {"new_member_names": sorted(new_member_names()),
+        return {"username_downvote_badges": downvote_badges(), "new_member_names": sorted(new_member_names()),
                 "username_strike_counts": counts,
                 "username_active_bans": {name: until.isoformat() + "Z"
                                          for name, until in active_bans().items()},

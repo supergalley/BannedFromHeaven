@@ -68,3 +68,5 @@ app/message_images/
 !/politics/.gitkeep
 
 !app/static/SiteLogoChristmas.webp
+
+!app/static/DownvoteWanker.webp

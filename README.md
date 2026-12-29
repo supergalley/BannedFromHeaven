@@ -379,3 +379,16 @@ Staff review uses an ID cursor rather than OFFSET, so moving posts while paging
 cannot skip unreviewed posts. If rolling back after private main-site posts have
 been moved, retain the `auth_only` checks or temporarily hide Politics at the
 proxy; the original initial Politics implementation predates private transfers.
+
+## Weekly downvote username badge
+
+Main-site `votes.LatestVoteTime` is backfilled from `created_at` on migration.
+New votes initialise both timestamps; ORM changes to `value` update only the
+latest timestamp, covering web/API votes. The original timestamp remains intact.
+The shared username renderer and dynamic profile links show DownvoteWanker.webp
+when non-self votes in the last seven days have D > 2 and 8D > 5U. Positive votes
+count as one each, including +2 votes. Politics votes are excluded. The aggregate
+uses an index on `(LatestVoteTime,user_id)` and a 60-second per-worker cache;
+subsequent renders automatically remove badges when users cease to qualify.
+Tooltip: `Last 7 days: ↓D ↑U`. Existing open pages retain their rendered snapshot.
+Rolling back the feature can leave the additive column/index in place.

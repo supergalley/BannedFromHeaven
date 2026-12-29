@@ -480,6 +480,7 @@ class Vote(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     value = db.Column(db.Integer, nullable=False)  # +1, +2 (double up), or -1
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    latest_vote_time = db.Column("LatestVoteTime", db.DateTime, nullable=True)
 
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     joke_id = db.Column(db.Integer, db.ForeignKey("jokes.id"), nullable=False)
@@ -1286,3 +1287,17 @@ db.Index("ix_comments_joke_created", Comment.joke_id, Comment.created_at)
 db.Index("ix_votes_joke_value", Vote.joke_id, Vote.value)
 db.Index("ix_votes_positive_created_joke", Vote.created_at, Vote.joke_id, Vote.value,
          sqlite_where=Vote.value > 0)
+
+# Shared ORM lifecycle covers web/API votes and restored archived votes.
+from sqlalchemy import event, inspect
+@event.listens_for(Vote, 'before_insert')
+def vote_initial_latest_time(mapper, connection, vote):
+    if vote.created_at is None:
+        vote.created_at = datetime.utcnow()
+    if vote.latest_vote_time is None:
+        vote.latest_vote_time = vote.created_at
+
+@event.listens_for(Vote, 'before_update')
+def vote_changed_latest_time(mapper, connection, vote):
+    if inspect(vote).attrs.value.history.has_changes():
+        vote.latest_vote_time = datetime.utcnow()

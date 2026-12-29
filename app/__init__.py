@@ -275,6 +275,13 @@ def create_app():
         except Exception:
             # Table may already exist from a sibling worker — safe to continue.
             db.session.rollback()
+        with db.engine.begin() as conn:
+            conn.exec_driver_sql("BEGIN IMMEDIATE")
+            vote_columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(votes)")}
+            if "LatestVoteTime" not in vote_columns:
+                conn.exec_driver_sql("ALTER TABLE votes ADD COLUMN LatestVoteTime DATETIME")
+                conn.exec_driver_sql("UPDATE votes SET LatestVoteTime=created_at")
+            conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_votes_latest_user ON votes(LatestVoteTime,user_id)")
         # create_all does not add indexes to existing tables. IF NOT EXISTS is
         # safe when both Gunicorn workers start at once.
         with db.engine.begin() as conn:

@@ -9,8 +9,10 @@
 <script>
 // Decorate visible labels only; forms and links retain the original username.
 (() => {
+  const downvoteImage = {{ url_for("static",filename="DownvoteWanker.webp",v=1)|tojson }};
   const newMembers = new Set({{ new_member_names|tojson }});
   const strikes = new Map(Object.entries({{ username_strike_counts|tojson }}));
+  const downvotes = new Map(Object.entries({{ username_downvote_badges|tojson }}));
   const strikeUrls = new Map(Object.entries({{ username_strike_urls|tojson }}));
   const bans = new Map(Object.entries({{ username_active_bans|tojson }}));
   function updateBanBadge(badge) {
@@ -29,6 +31,14 @@
     const name = String(username || '');
     const label = document.createElement('span');
     label.textContent = name + (newMembers.has(name) ? ' ✨' : '');
+    const votes = downvotes.get(name);
+    if (votes) {
+      const badge=document.createElement('img');badge.src=downvoteImage;
+      badge.className='user-downvote-badge';badge.width=24;badge.height=24;
+      badge.style.cssText='object-fit:contain;vertical-align:middle';badge.alt='Downvote badge';
+      badge.title=`Last 7 days: ↓${votes.down} ↑${votes.up}`;badge.setAttribute('aria-label',badge.title);
+      label.append(' ',badge);
+    }
     const count = strikes.get(name) || 0;
     if (count) {
       const badge = document.createElement('span');
@@ -56,6 +66,23 @@
     }
     return label;
   }
+  function decorateProfileLinks(root) {
+    const links=[];
+    if(root.matches?.('a[href]'))links.push(root);
+    root.querySelectorAll?.('a[href*="/user/"]').forEach(link=>links.push(link));
+    links.forEach(link=>{
+      let name;try {const url=new URL(link.href,location.href);if(url.origin!==location.origin)return;const match=url.pathname.match(/^\/user\/([^/]+)$/);if(!match)return;name=decodeURIComponent(match[1]);}catch(error){return;}
+      if(!downvotes.has(name) || link.querySelector('.user-downvote-badge'))return;
+      const badge=usernameLabel(name).querySelector('.user-downvote-badge');
+      if(badge)link.append(' ',badge);
+    });
+  }
+  document.addEventListener('DOMContentLoaded',()=>{
+    decorateProfileLinks(document);
+    new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(node=>{
+      if(node.nodeType===1)decorateProfileLinks(node);
+    }))).observe(document.body,{childList:true,subtree:true});
+  });
   window.bfhDisplayUsername = username => usernameLabel(username).textContent;
   window.bfhUsernameHtml = username => usernameLabel(username).innerHTML;
   window.bfhRenderUsername = (element, username) => {

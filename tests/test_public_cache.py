@@ -164,7 +164,7 @@ class SelectiveAggregateCachingTest(unittest.TestCase):
         self.assertEqual(r1.status_code, 200)
         self.assertEqual(r2.status_code, 200)
         # Warm request skips 3 user-medal queries + 1 combined feed_24h_counts query
-        self.assertEqual(len(q1) - len(q2), 4)
+        self.assertEqual(len(q1) - len(q2), 5) # Includes cached weekly downvote badge aggregate.
         self.assertLessEqual(len(q2), 8)
         self.assertFalse(any("sum(votes.value)" in sql.lower() for sql in q2))
         self.assertFalse(any("order by users.reputation desc" in sql.lower() for sql in q2))
@@ -200,7 +200,7 @@ class SelectiveAggregateCachingTest(unittest.TestCase):
         self.assertIn("alice", html)
         self.assertIn("bob", html)
         self.assertFalse(any("count(votes.id)" in sql.lower() for sql in q_web1))
-        self.assertFalse(any("having" in sql.lower() for sql in q_web1))
+        self.assertFalse(any("having" in sql.lower() and "latestvotetime" not in sql.lower() for sql in q_web1))
 
         # Second /wankerboard call reuses cached leaderboards, medals, and user counts
         r_web2, q_web2 = self._capture_queries(lambda: self.client.get("/wankerboard?range=24h"))
