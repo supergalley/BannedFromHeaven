@@ -165,6 +165,9 @@
           Quarantine
         </button>
       {% endif %}
+      {% if current_user.is_authenticated and current_user.id == joke.user_id %}
+        <a href="{{ url_for('main.edit_joke', joke_id=joke.id) }}" class="btn btn-sm btn-outline-light mt-1">Edit</a>
+      {% endif %}
       {% include 'politics/_move_button.html' %}
       <small style="color:#bfbfbf; font-size:0.85rem;">
         {% if request.blueprint=='politics' %}{% from 'politics/_username.html' import politics_username with context %}{{ politics_username(joke.author.username,joke.author.id,joke.author.politics_party,joke.author.is_admin,joke.author.is_moderator) }}{% else %}

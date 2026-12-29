@@ -11,6 +11,9 @@
     {% if post.image %}<img src="{{ url_for('politics.media',folder='uploads',filename=post.image) }}" alt="Political meme" class="img-fluid rounded" style="max-height:900px" loading="{{ 'eager' if eager|default(false) else 'lazy' }}" decoding="async">{% endif %}
     {% if post.video %}<video class="w-100 rounded" style="max-height:700px" controls playsinline preload="none" {% if post.thumb %}poster="{{ url_for('politics.media',folder='clip_thumbs',filename=post.thumb) }}"{% endif %}><source src="{{ url_for('politics.media',folder='clips',filename=post.video) }}" type="video/mp4"></video>{% endif %}
       <a href="{{ url_for('politics.detail',post_id=post.id) }}#comments">Comments{% if post.comment_count is defined %} ({{ post.comment_count }}){% endif %}</a>
+      {% if current_user.is_authenticated and current_user.id == post.user_id and post.status != 'removed' %}
+        <a href="{{ url_for('politics.edit',post_id=post.id) }}" class="btn btn-sm btn-outline-light mt-1">Edit</a>
+      {% endif %}
   </div>
     <div class="d-flex flex-column align-items-center gap-2 politics-vote-column" data-politics-vote="{{ post.id }}">
       {% if current_user.is_authenticated and post.status == 'approved' and current_user.id != post.user_id %}
