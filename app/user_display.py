@@ -87,7 +87,7 @@ def display_username(username):
     votes=downvote_badges().get(username)
     if votes:
         tooltip=f"Last 7 days: ↓{votes['down']} ↑{votes['up']}"
-        label += Markup(' <img class="user-downvote-badge" src="{}" width="48" height="48" style="object-fit:contain;vertical-align:middle" alt="Downvote badge" title="{}" aria-label="{}">').format(url_for('static',filename='DownvoteWanker.webp',v=1),tooltip,tooltip)
+        label += Markup(' <img class="user-downvote-badge" src="{}" style="height:96px;width:auto;object-fit:contain;vertical-align:middle" alt="Downvote badge" title="{}" aria-label="{}">').format(url_for('static',filename='DownvoteWanker.webp',v=3),tooltip,tooltip)
     if username in new_member_names():
         label += Markup(
             ' <span class="new-member-badge"'

@@ -9,7 +9,7 @@
 <script>
 // Decorate visible labels only; forms and links retain the original username.
 (() => {
-  const downvoteImage = {{ url_for("static",filename="DownvoteWanker.webp",v=2)|tojson }};
+  const downvoteImage = {{ url_for("static",filename="DownvoteWanker.webp",v=3)|tojson }};
   const newMembers = new Set({{ new_member_names|tojson }});
   const strikes = new Map(Object.entries({{ username_strike_counts|tojson }}));
   const downvotes = new Map(Object.entries({{ username_downvote_badges|tojson }}));
@@ -34,7 +34,7 @@
     const votes = downvotes.get(name);
     if (votes) {
       const badge=document.createElement('img');badge.src=downvoteImage;
-      badge.className='user-downvote-badge';badge.width=48;badge.height=48;
+      badge.className='user-downvote-badge';badge.style.cssText='height:96px;width:auto;object-fit:contain;vertical-align:middle';
       badge.style.cssText='object-fit:contain;vertical-align:middle';badge.alt='Downvote badge';
       badge.title=`Last 7 days: ↓${votes.down} ↑${votes.up}`;badge.setAttribute('aria-label',badge.title);
       label.append(' ',badge);
