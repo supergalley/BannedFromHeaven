@@ -62,6 +62,7 @@
         </div>
       </div>
       {% endif %}
+      <a class="small text-muted text-decoration-none mt-2 d-block" href="{{ url_for('main.joke_detail', joke_id=joke.id) }}" title="Open post #{{ joke.id }}">#{{ joke.id }}</a>
     </div>
 
     <div class="flex-grow-1">
