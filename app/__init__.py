@@ -556,15 +556,11 @@ def create_app():
         if now.month == 12:
             entering_year = now.year + 1
             if now.day == 31:
-                in_newyear_window = (now.hour > 11) or (
-                    now.hour == 11 and now.minute >= 30
-                )
+                in_newyear_window = now.hour >= 21
         elif now.month == 1:
             entering_year = now.year
             if now.day == 1:
-                in_newyear_window = (now.hour < 23) or (
-                    now.hour == 23 and now.minute <= 59
-                )
+                in_newyear_window = now.hour < 12
         show_newyear_effects = force_newyear or in_newyear_window
         if force_newyear and not in_newyear_window:
             entering_year = now.year + 1
